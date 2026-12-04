@@ -22,5 +22,15 @@ Design rules this package follows:
 4. **Bounded output.** Every tool returns a bounded tail plus the identifier
    needed to fetch more.
 
-See `docs/DETAIL.md` for usage and configuration. Run `node --test test/` for the
-pure-logic tests.
+See `docs/DETAIL.md` for usage and configuration.
+
+Verification:
+
+```sh
+node test/engine.test.mjs        # diagnostics parsing, argv, project discovery
+node test/bridge.test.mjs        # bridge install, autoload registration, path compare
+node test/probe.mjs 9090         # manual: every verb against a running instance
+```
+
+The two `*.test.mjs` files are pure logic. `probe.mjs` needs a game started with
+the bridge and is not part of the unit suite.
