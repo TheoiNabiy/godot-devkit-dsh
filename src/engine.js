@@ -5,7 +5,7 @@
  * Nothing here interprets engine semantics beyond a small, tolerant scanner for
  * the error lines Godot prints; callers own what a run means.
  */
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 /** Bytes kept per stream in memory; the tail is what usually explains a failure. */
@@ -236,4 +236,122 @@ function cleanMessage(message) {
  */
 export function buildDotnetArgs(csproj) {
   return ['build', csproj, '--nologo', '-v', 'quiet', '-clp:NoSummary']
+}
+
+/** Import pass: refreshes the global script class cache, .uid files and assets. */
+export function buildImportArgs(project) {
+  return ['--headless', '--path', project, '--import']
+}
+
+const CRASH_CODES = new Set([
+  3221225477, // 0xC0000005 access violation
+  -1073741819,
+  3221225725, // 0xC0000409 stack buffer overrun
+  3221225781, // 0xC0000135 DLL not found
+  3221226505, // 0xC0000409 / abort
+  139, // SIGSEGV
+  134, // SIGABRT
+  137, // SIGKILL
+])
+
+/**
+ * Classify one finished run so the caller does not have to guess.
+ * @param {{ exit_code: number|null, signal?: string|null, timed_out?: boolean, stderr?: string }} outcome
+ * @returns {{ kind: string, hint: string }}
+ */
+export function classifyRun({ exit_code, signal, timed_out, stderr }) {
+  if (timed_out) return { kind: 'timeout', hint: 'raise timeout_ms, or make the run quit with --quit-after or get_tree().quit()' }
+  if (signal) return { kind: 'signal', hint: `the process died from ${signal}; read the stderr tail` }
+  if (exit_code === 0) return { kind: 'ok', hint: '' }
+  if (exit_code === null) return { kind: 'unknown', hint: 'no exit code was reported' }
+  if (CRASH_CODES.has(exit_code) || exit_code < 0) {
+    return { kind: 'crash', hint: 'the engine crashed rather than reporting a script error; read the stderr tail for the C++ frame' }
+  }
+  if (/SCRIPT ERROR|Parse Error/i.test(String(stderr || ''))) {
+    return { kind: 'script-error', hint: 'fix the reported file:line, then run again' }
+  }
+  return { kind: 'exit-nonzero', hint: 'the run exited non-zero without a script error line' }
+}
+
+const SKIP_DIRS = new Set(['.godot', '.git', 'node_modules', '.import', '.tmp', 'build'])
+
+/**
+ * Walk a project and report script freshness, ignoring engine and tool caches.
+ * @param {string} project - absolute project directory.
+ * @param {number} [limit] - stop after this many files.
+ * @returns {{ count: number, newestMs: number, newestFile: string, truncated: boolean }}
+ */
+export function scanScripts(project, limit = 8000) {
+  const stack = [project]
+  let count = 0
+  let newestMs = 0
+  let newestFile = ''
+  let seen = 0
+  while (stack.length > 0) {
+    const dir = stack.pop()
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (seen++ > limit) return { count, newestMs, newestFile, truncated: true }
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) stack.push(join(dir, entry.name))
+        continue
+      }
+      if (!/\.(gd|cs)$/.test(entry.name)) continue
+      count++
+      try {
+        const mtime = statSync(join(dir, entry.name)).mtimeMs
+        if (mtime > newestMs) {
+          newestMs = mtime
+          newestFile = join(dir, entry.name)
+        }
+      } catch {
+        // ignore an unreadable file
+      }
+    }
+  }
+  return { count, newestMs, newestFile, truncated: false }
+}
+
+/**
+ * Decide whether the global class cache needs a refresh before a headless run.
+ * A stale cache is what makes `class_name` identifiers unresolved and pushes
+ * callers into redundant preload chains.
+ * @param {string} project - absolute project directory.
+ * @returns {{ needed: boolean, reason: string, cache: string, newestFile?: string }}
+ */
+export function classCacheState(project) {
+  const cache = join(project, '.godot', 'global_script_class_cache.cfg')
+  let cacheMs = 0
+  try {
+    cacheMs = statSync(cache).mtimeMs
+  } catch {
+    return { needed: true, reason: 'missing', cache }
+  }
+  const scripts = scanScripts(project)
+  if (scripts.truncated) return { needed: false, reason: 'fresh (scan truncated)', cache }
+  if (scripts.newestMs > cacheMs + 1000) {
+    return { needed: true, reason: `newer script: ${scripts.newestFile}`, cache, newestFile: scripts.newestFile }
+  }
+  return { needed: false, reason: 'fresh', cache }
+}
+
+/**
+ * Summarise per-script results of a check suite.
+ * @param {Array<{ script: string, ok: boolean, exit_code: number|null, duration_ms: number, diagnosis?: { kind: string }, errors?: unknown[] }>} results
+ * @returns {{ ok: boolean, total: number, passed: number, failed: number, first_failure: string }}
+ */
+export function summarizeSuite(results) {
+  const failed = results.filter((result) => !result.ok)
+  return {
+    ok: failed.length === 0,
+    total: results.length,
+    passed: results.length - failed.length,
+    failed: failed.length,
+    first_failure: failed.length > 0 ? failed[0].script : '',
+  }
 }

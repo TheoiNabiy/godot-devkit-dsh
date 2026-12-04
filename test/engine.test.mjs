@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildPlayArgs, buildRunArgs, parseScriptErrors, resolveProject, toRes } from '../src/engine.js'
+import { buildPlayArgs, buildRunArgs, classCacheState, classifyRun, parseScriptErrors, resolveProject, scanScripts, summarizeSuite, toRes } from '../src/engine.js'
 
 test('parseScriptErrors reads Godot res:// diagnostics', () => {
   const text = 'res://autoload/bridge.gd:2627 - Parse Error: Unexpected token "name"'
@@ -78,4 +78,57 @@ test('resolveProject walks up to project.godot', () => {
 
   const missing = resolveProject(join(tmpdir(), 'definitely-not-a-project'), tmpdir())
   assert.equal(missing.ok, false)
+})
+
+test('classifyRun names the failure the caller would otherwise guess', () => {
+  assert.equal(classifyRun({ exit_code: 0 }).kind, 'ok')
+  assert.equal(classifyRun({ exit_code: null, timed_out: true }).kind, 'timeout')
+  assert.equal(classifyRun({ exit_code: 3221225477 }).kind, 'crash')
+  assert.equal(classifyRun({ exit_code: -1073741819 }).kind, 'crash')
+  assert.equal(classifyRun({ exit_code: 1, stderr: 'SCRIPT ERROR: Parse Error: x' }).kind, 'script-error')
+  assert.equal(classifyRun({ exit_code: 3 }).kind, 'exit-nonzero')
+  assert.equal(classifyRun({ exit_code: null, signal: 'SIGTERM' }).kind, 'signal')
+})
+
+test('classCacheState wants a refresh when a script is newer than the cache', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-cache-'))
+  writeFileSync(join(root, 'project.godot'), 'config_version=5\n')
+  mkdirSync(join(root, '.godot'), { recursive: true })
+  const cache = join(root, '.godot', 'global_script_class_cache.cfg')
+  writeFileSync(cache, 'list=[]\n')
+  writeFileSync(join(root, 'a.gd'), 'class_name A\nextends Node\n')
+
+  const old = new Date(Date.now() - 120000)
+  utimesSync(cache, old, old)
+  const stale = classCacheState(root)
+  assert.equal(stale.needed, true)
+  assert.match(stale.reason, /newer script/)
+
+  const now = new Date()
+  utimesSync(cache, now, now)
+  assert.equal(classCacheState(root).needed, false)
+
+  rmSync(cache)
+  assert.equal(classCacheState(root).reason, 'missing')
+})
+
+test('scanScripts counts scripts and ignores engine caches', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-scan-'))
+  writeFileSync(join(root, 'a.gd'), 'extends Node\n')
+  writeFileSync(join(root, 'b.cs'), 'class B {}\n')
+  mkdirSync(join(root, '.godot'), { recursive: true })
+  writeFileSync(join(root, '.godot', 'ignored.gd'), 'extends Node\n')
+  const scan = scanScripts(root)
+  assert.equal(scan.count, 2)
+  assert.equal(scan.truncated, false)
+})
+
+test('summarizeSuite reports the first failure without hiding the rest', () => {
+  const summary = summarizeSuite([
+    { script: 'a.gd', ok: true, exit_code: 0, duration_ms: 5 },
+    { script: 'b.gd', ok: false, exit_code: 1, duration_ms: 6 },
+    { script: 'c.gd', ok: true, exit_code: 0, duration_ms: 7 },
+  ])
+  assert.deepEqual(summary, { ok: false, total: 3, passed: 2, failed: 1, first_failure: 'b.gd' })
+  assert.equal(summarizeSuite([]).ok, true)
 })

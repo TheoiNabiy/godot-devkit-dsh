@@ -1,14 +1,22 @@
 # godot-devkit-dsh
 
-Agent tools for a Godot 4 project, in five verbs: run, check, eval, shot, tree.
+Agent tools for a Godot 4 project, in seven verbs: run, check, logs, eval, shot,
+tree, scan.
 
 - **Channel** — `godot_run` runs a headless project to completion under a deadline
-  and reports exit code, output tails and `file:line` diagnostics; `background`
-  starts a live instance instead, `stop` ends the one this session started.
+  and reports exit code, a diagnosis, output tails and `file:line` diagnostics;
+  `background` starts a live instance instead, `stop` ends the one this session
+  started, and `godot_logs` follows that instance's console incrementally.
 - **Verification** — `godot_check` parse-checks a GDScript file, builds a C#
-  project, or runs the import pass.
+  project, runs the import pass, or runs a list of check scripts and summarizes
+  them.
 - **Observation** — `godot_eval`, `godot_shot` and `godot_tree` talk to the
-  running game over a small newline-JSON bridge.
+  running game over a small newline-JSON bridge; `godot_scan` inventories a
+  project without booting the engine.
+
+A headless run refreshes the global class cache first when it is missing or older
+than the newest script (`refresh: "auto"`), which is what makes `class_name`
+identifiers resolve instead of pushing callers into redundant `preload` chains.
 
 Design rules this package follows:
 
@@ -31,7 +39,8 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Then restart DSH. The same route installs a tag or a local checkout:
 
 ```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.1.0
+```
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.2.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 

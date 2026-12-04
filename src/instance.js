@@ -69,8 +69,47 @@ export async function startInstance({ subprocess, godot, project, port, args, wa
       stderr: truncate(stderr),
     }
   }
-  managed.set(port, { handle, project, startedAt: Date.now() })
+  managed.set(port, (() => {
+    const entry = { handle, project, startedAt: Date.now(), exited: false }
+    handle.done.then(() => { entry.exited = true }, () => { entry.exited = true })
+    return entry
+  })())
   return { ok: true, port, external: false, adopted: false, project }
+}
+
+/** Read cursors for incremental console reads, one per port. */
+const cursors = new Map()
+
+/**
+ * Read whatever the managed instance wrote since the previous call.
+ * @param {number} port
+ * @returns {{ ok: boolean, alive?: boolean, stdout?: string, stderr?: string, dropped?: boolean, error?: string }}
+ */
+export function readNewOutput(port) {
+  const entry = managed.get(port)
+  if (!entry) {
+    return { ok: false, error: `no instance started by this session on port ${port}` }
+  }
+  const cursor = cursors.get(port) || { stdout: 0, stderr: 0 }
+  const read = (stream) => {
+    try {
+      const result = entry.handle.collected[stream].readFrom(cursor[stream])
+      cursor[stream] = result.nextOffset
+      return { text: result.text || '', lossy: Boolean(result.lossy) }
+    } catch {
+      return { text: '', lossy: false }
+    }
+  }
+  const stdout = read('stdout')
+  const stderr = read('stderr')
+  cursors.set(port, cursor)
+  return {
+    ok: true,
+    alive: !entry.exited,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    dropped: stdout.lossy || stderr.lossy,
+  }
 }
 
 /**
