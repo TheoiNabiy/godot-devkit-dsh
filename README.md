@@ -1,133 +1,160 @@
 # godot-devkit-dsh
 
-Agent tools for a Godot 4 project: seven project verbs — run, check, logs, eval,
-shot, tree, scan — plus one engine-inventory verb, `godot_engine`.
+Drive a Godot 4 project from an agent: run it, verify it, and inspect the
+running game. The engine executable is chosen per project, so projects on
+different Godot versions — mono/.NET or standard — can run side by side.
 
-- **Channel** — `godot_run` runs a headless project to completion under a deadline
-  and reports exit code, a diagnosis, output tails and `file:line` diagnostics;
-  `background` starts a live instance instead, `stop` ends the one this session
-  started, and `godot_logs` follows that instance's console incrementally.
-- **Verification** — `godot_check` parse-checks a GDScript file, builds a C#
-  project, runs the import pass, or runs a list of check scripts and summarizes
-  them.
-- **Observation** — `godot_eval`, `godot_shot` and `godot_tree` talk to the
-  running game over a small newline-JSON bridge; `godot_scan` inventories a
-  project without booting the engine.
-- **Engines** — `godot_engine` lists the configured executables or adds/removes
-  one by path. No path is preconfigured: nothing about this machine is baked into
-  the package.
+## Tools
 
-A headless run refreshes the global class cache first when it is missing or older
-than the newest script (`refresh: "auto"`), which is what makes `class_name`
-identifiers resolve instead of pushing callers into redundant `preload` chains.
+| Tool | Purpose |
+| --- | --- |
+| `godot_run` | Run a project headlessly to completion, or start and stop a live instance |
+| `godot_check` | Parse-check a GDScript file, build the C# project, run the import pass, or run a script suite |
+| `godot_logs` | Follow the background instance's console incrementally |
+| `godot_eval` | Evaluate GDScript inside the running game |
+| `godot_shot` | Capture the game viewport to a PNG |
+| `godot_tree` | Read the running scene tree |
+| `godot_scan` | Inventory a project without booting the engine |
+| `godot_engine` | List, add or remove engine executables |
 
-Design rules this package follows:
+## Requirements
 
-1. **No vocabulary.** Engine APIs are reached through `godot_eval`, not through
-   dozens of named commands that must be kept in sync with the engine.
-2. **No system-prompt sections.** What a tool does belongs in its description and
-   its parameters, once.
-3. **No silent ownership.** The one project file this package touches is
-   `addons/godot_devkit/bridge.gd` plus its autoload row; a file it did not write
-   is reported, never overwritten, and the bridge is inert in exported builds.
-4. **Bounded output.** Every tool returns a bounded tail plus the identifier
-   needed to fetch more.
+- Godot 4, one executable per version/flavor you use (mono for C# projects).
+- DSH with the `subprocess` and `tools` services.
 
 ## Install
 
-```
+```sh
 dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 ```
 
-Then restart DSH. The same route installs a tag or a local checkout:
+Restart DSH. A tag or a local checkout installs the same way:
 
-```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
+```sh
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.3
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
-Installing from the repository copies the package into the profile, so edits to a
-local checkout do not reach DSH until it is installed again. The profile settings
-describe the machine, not the project:
+## Add your engines
 
-- `engines` — the installed Godot executables, each as `{ name, path }`. The
-  inventory is empty by default and is editable in the Harness Plugins page: open
-  **Plugins → godot-devkit-dsh → Configure** and paste an executable path
-  (`godot_engine { action: "add", path: "..." }` does the same from the agent).
-  Version and mono flavor are probed from `--version`; `version`/`mono` are a
-  fallback for executables that cannot report one. The field is volatile, so a
-  saved entry applies without restarting the plugin.
-- `defaultEngine` — which alias wins when several engines fit a project.
-- `port` — first bridge port; each project gets a stable slot above it.
-- `godotPath` — deprecated single-executable fallback, still honored when it is
-  the only candidate.
+No executable path is bundled. Add what this machine has:
 
-Which engine a project runs on is resolved per project: a committed
-`godot-devkit.json` pins one (`{"engine": {"version": "4.7", "mono": true}}` or
-`{"engine": {"name": "4.7-mono"}}`), otherwise the project's `config/features`
-and committed C# markers select it from the inventory. Every result states the
-engine it used, and a mismatch is an error that lists the candidates instead of
-silently using another version.
+1. Open **Plugins → godot-devkit-dsh → row `tool-godot-devkit` → Configure**.
+2. Paste the path to a Godot executable and press **Add**.
 
-## 中文说明
+From an agent, `godot_engine` edits the same inventory:
 
-面向 Godot 4 项目的 agent 工具：七个项目工具（run / check / logs / eval / shot /
-tree / scan），外加一个引擎清单工具 `godot_engine`。
-
-- **引擎清单按路径添加**：在 Harness 的 **Plugins → godot-devkit-dsh → Configure**
-  里直接粘贴可执行文件路径即可（也支持 `godot_engine` 工具）；插件不预置任何本地
-  路径，`engines` 默认为空。该字段是 volatile，保存后立即生效，不用重启插件。
-- **按项目选引擎**：项目里提交 `godot-devkit.json` 固定
-  `engine.name` / `engine.path` / `engine.version` + `engine.mono` 和可选端口；
-  没写时按 `project.godot` 的 `config/features` 与 C# 标记从清单里选。
-- **不静默换版本**：项目期望与已配置引擎对不上时直接报错并列出候选，避免用错
-  版本打开工程、重写 `.godot` 缓存。
-- **多项目并行**：每个项目独立实例与端口；`godot_logs` / `godot_eval` /
-  `godot_shot` / `godot_tree` 用 `project_path` 指定项目，`godot_run { stop: true }`
-  只停该项目的实例。
-- **验证**：`godot_check` 做 GDScript 解析检查、C# 构建或导入；
-  `godot_scan` 不启动引擎即可盘点项目与引擎期望。
-
-安装：
-
-```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
-```
-
-添加引擎（路径示例用占位符，换成你自己的可执行文件）：
-
-```
-godot_engine { action: "add", path: "<你的 Godot 可执行文件>" }
+```js
+godot_engine { action: "add", path: "<path to your Godot executable>" }
 godot_engine { action: "list" }
 ```
 
-`godot_engine` 会运行 `<引擎> --version` 探测版本与 mono/.NET 构建，再把
-`{ name, path }` 写入插件配置；`save: false` 只预览、不落盘。
+`engines` is a volatile field: a saved entry applies without restarting the
+plugin. Adding a path probes `<engine> --version` and stores `{ name, path }`;
+the alias defaults to `<version>-<mono|standard>`. `save: false` previews a
+change without writing it.
 
-## Layout
+## Pick an engine per project
 
+The project decides which engine it needs; the profile only lists what exists.
+
+- `project.godot`'s `config/features` gives the expected version.
+- The `C#` feature tag, a `[dotnet]` section, or `*.csproj`/`*.sln` mark a C#
+  project, which needs a mono build.
+- A committed `godot-devkit.json` can pin the choice:
+
+```json
+{ "engine": { "version": "4.7", "mono": true } }
 ```
-index.js            tool registrations
-src/engine.js       process channel: argv, bounded run, error parsing
-src/resolve.js      per-project engine facts: version strings, features, matching
-src/lookup.js       probe and precedence: argument, project file, env, inventory
-src/bridge.js       live channel: newline-JSON client, bridge install
-src/instance.js     managed instances by project, port planning
-godot/bridge.gd     the in-game bridge (copied into the project on demand)
-fixtures/devkit-test  a minimal project for manual verification
+
+or by alias, or by executable path:
+
+```json
+{ "engine": { "name": "4.7-mono" }, "port": 9131 }
 ```
 
-See `docs/DETAIL.md` for usage and configuration.
+The single configured engine that matches is used. No match, or more than one,
+is an error that lists the candidates; the plugin never silently uses another
+version. Override one call with `godot_run { engine: "4.7-mono" }`, or set
+`GODOT_DEVKIT_ENGINE`.
 
-Verification:
+## Use
+
+Run a scene or a check script to completion:
+
+```js
+godot_run { scene: "tests/regression.tscn", frames: 600 }
+godot_run { script: "tools/check.gd" }          // exit 0 = pass
+```
+
+Start a game and inspect it:
+
+```js
+godot_run { background: true }
+godot_logs {}
+godot_tree { filter: "Hud", depth: 4 }
+godot_eval { code: "return get_tree().current_scene.name" }
+godot_shot { delay_ms: 800 }
+godot_run { stop: true }
+```
+
+Check or prepare a project:
+
+```js
+godot_check { path: "scripts/player.gd" }       // parse check one file
+godot_check {}                                  // C# build, or the import pass
+godot_scan {}                                   // project inventory and engine expectation
+```
+
+Each live project gets its own instance and bridge port. Observation tools take
+`project_path`; when several projects run at once, pass it so a call cannot read
+or drive the wrong game.
+
+## Behavior worth knowing
+
+- A run refreshes the global class cache first when it is missing or older than
+  the newest script (`refresh: "auto"`), which keeps `class_name` identifiers
+  resolvable.
+- Tool results are bounded. The full streams remain readable through
+  `godot_logs` and the instance console.
+- The live channel is one autoload plus `addons/godot_devkit/bridge.gd`. A file
+  at that path that this plugin did not write is reported and left untouched.
+  The bridge is inert in exported release builds.
+- Only instances this session started are terminated. A port that already
+  answers is adopted only when it reports the same project; otherwise the call
+  fails instead of driving the wrong game.
+- `godot_shot` needs a real viewport, so it does not work on a headless run.
+
+## Development
 
 ```sh
-node test/engine.test.mjs        # diagnostics parsing, argv, project discovery
-node test/bridge.test.mjs        # bridge install, autoload registration, path compare
-node test/resolve.test.mjs       # version parsing, project expectations, matching
-node test/lookup.test.mjs        # resolution precedence against a fake subprocess
-node test/probe.mjs 9090         # manual: every verb against a running instance
+node test/engine.test.mjs     # argv, diagnostics parsing, project discovery
+node test/bridge.test.mjs     # bridge install and autoload registration
+node test/resolve.test.mjs    # version parsing, project expectations, matching
+node test/lookup.test.mjs     # engine resolution precedence
+node test/probe.mjs 9090      # manual: every verb against a running instance
 ```
 
-The `*.test.mjs` files are pure logic. `probe.mjs` needs a game started with
-the bridge and is not part of the unit suite.
+## 中文
+
+在 agent 中运行、验证与观测 Godot 4 项目。引擎可执行文件按项目选择，因此不同
+Godot 版本、mono 或非 mono 的项目可以同时使用。
+
+- **工具**：`godot_run`（运行/启停实例）、`godot_check`（GDScript 检查、C#
+  构建、导入）、`godot_logs`、`godot_eval`、`godot_shot`、`godot_tree`、
+  `godot_scan`、`godot_engine`（引擎清单）。
+- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh`，
+  然后重启 DSH。
+- **添加引擎**：Plugins → godot-devkit-dsh → 行 `tool-godot-devkit` → Configure，
+  粘贴可执行文件路径并点 Add；也可以用 `godot_engine { action: "add", path: "…" }`。
+  插件不预置任何本地路径，`engines` 是 volatile 字段，保存后立即生效。
+- **按项目选引擎**：`project.godot` 的 `config/features` 和 C# 标记决定期望版本与
+  构建类型；项目可提交 `godot-devkit.json` 固定 `engine.version`/`engine.mono`、
+  `engine.name` 或 `engine.path`。只有唯一匹配时才使用，0 个或多个匹配直接报错
+  并列出候选。
+- **多项目并行**：每个项目独立实例与端口；`godot_logs`/`godot_eval`/`godot_shot`/
+  `godot_tree` 用 `project_path` 指定项目，`godot_run { stop: true }` 只停该项目。
+
+## License
+
+MIT
