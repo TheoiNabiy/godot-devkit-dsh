@@ -11,3 +11,6 @@ yarn-error.log*
 # Godot artifacts, when this package is developed inside a Godot project
 .godot/
 *.import
+
+# Fixture: the bridge is written by the tool itself, so it is never committed
+fixtures/*/addons/

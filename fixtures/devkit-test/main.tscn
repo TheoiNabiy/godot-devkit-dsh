@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="Main" type="Node2D"]
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Label" type="Label" parent="Hud"]
+offset_left = 20.0
+offset_top = 20.0
+text = "devkit"
+
+[node name="Sprite" type="Node2D" parent="."]

@@ -22,6 +22,35 @@ Design rules this package follows:
 4. **Bounded output.** Every tool returns a bounded tail plus the identifier
    needed to fetch more.
 
+## Install
+
+```
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
+```
+
+Then restart DSH. The same route installs a tag or a local checkout:
+
+```
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.1.0
+dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
+```
+
+Installing from the repository copies the package into the profile, so edits to a
+local checkout do not reach DSH until it is installed again. The two settings are
+`godotPath` (absolute engine executable; empty resolves `godot` on PATH) and
+`port` (bridge port, default 9090).
+
+## Layout
+
+```
+index.js            tool registrations
+src/engine.js       process channel: argv, bounded run, error parsing
+src/bridge.js       live channel: newline-JSON client, bridge install
+src/instance.js     managed instances, ownership rules
+godot/bridge.gd     the in-game bridge (copied into the project on demand)
+fixtures/devkit-test  a minimal project for manual verification
+```
+
 See `docs/DETAIL.md` for usage and configuration.
 
 Verification:
