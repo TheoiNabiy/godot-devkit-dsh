@@ -115,8 +115,8 @@ The profile lists what is installed; the project says what it needs.
   project path.
 
 Without that file, `config/features` in `project.godot` supplies the expected
-version, and the usual C# markers (`C#` feature tag, `[dotnet]` section,
-`*.csproj`, `.godot/mono`) decide the flavor. The single matching engine from the
+version, and the committed C# signals (`C#` feature tag, `[dotnet]` section,
+`*.csproj`/`*.sln`) decide the flavor. The single matching engine from the
 inventory wins; zero or several matches is an error that lists the candidates.
 Override one call with `godot_run { engine: "4.7-mono" }` or set
 `GODOT_DEVKIT_ENGINE`. Precedence: tool argument, project file, environment,

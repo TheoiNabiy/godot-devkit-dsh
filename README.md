@@ -39,7 +39,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Then restart DSH. The same route installs a tag or a local checkout:
 
 ```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.3.0
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.3.1
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 

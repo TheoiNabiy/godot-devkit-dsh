@@ -82,13 +82,13 @@ test('readProjectExpectation reads the feature tag, C# and dotnet signals', () =
   assert.equal(plainExpectation.mono, false)
 })
 
-test('readProjectExpectation treats a csproj or .godot/mono as C#', () => {
+test('readProjectExpectation treats a csproj as C# but ignores the .godot/mono cache', () => {
   const withCsproj = project({ 'project.godot': 'config_version=5\n', 'game.csproj': '<Project />\n' })
   assert.equal(readProjectExpectation(withCsproj).mono, true)
 
-  const withMono = project({ 'project.godot': 'config_version=5\n' })
-  mkdirSync(join(withMono, '.godot', 'mono'), { recursive: true })
-  assert.equal(readProjectExpectation(withMono).mono, true)
+  const withMonoCache = project({ 'project.godot': 'config_version=5\n' })
+  mkdirSync(join(withMonoCache, '.godot', 'mono'), { recursive: true })
+  assert.equal(readProjectExpectation(withMonoCache).mono, false)
 })
 
 test('readProjectConfig handles absence, a valid binding and broken JSON', () => {

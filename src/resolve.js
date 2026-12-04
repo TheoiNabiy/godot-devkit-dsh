@@ -117,10 +117,6 @@ export function readProjectExpectation(project) {
   } catch {
     // an unreadable directory only lowers confidence
   }
-  if (existsSync(join(project, '.godot', 'mono'))) {
-    expectation.mono = true
-    expectation.signals.push('.godot/mono')
-  }
   return expectation
 }
 
