@@ -2,9 +2,9 @@
  * Client half: the engine inventory page on the Plugins page.
  *
  * It registers `plugins.row.config` for this bundle's row, so the row gains a
- * Configure control; the page itself is the path field the user asked for.
- * Saves go through the settings form (`engines` is a volatile config field),
- * so they apply to the running plugin without a restart.
+ * Configure control; the page is the path field the user fills to add a Godot
+ * executable. Saves go through the settings form (`engines` is a volatile
+ * config field), so the running plugin picks the entry up without a restart.
  */
 window.__ModuleLoader__.load({
   id: 'godot-devkit-dsh',
@@ -42,20 +42,26 @@ window.__ModuleLoader__.load({
     }
 
     function EngineInventoryPage(props) {
-      const form = props.form
+      const config = props.config
       const [path, setPath] = React.useState('')
       const [alias, setAlias] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
+      const [, bump] = React.useReducer((value) => value + 1, 0)
 
-      const state = form ? form.state : undefined
-      const value = state && state.value && typeof state.value === 'object' ? state.value : {}
+      React.useEffect(() => {
+        if (!config) return undefined
+        return config.subscribe(() => bump())
+      }, [config])
+
+      const snapshot = config ? config.getSnapshot() : undefined
+      const value = snapshot && snapshot.value && typeof snapshot.value === 'object' ? snapshot.value : {}
       const engines = Array.isArray(value.engines) ? value.engines : []
 
       if (props.view === 'summary') {
         return h('span', null, engines.length === 0 ? '未配置引擎 / no engines' : `${engines.length} 个引擎 / engines`)
       }
-      if (!form) {
+      if (!config) {
         return h('p', { style: style.hint }, '此环境未提供插件配置 / Configuration is not available here.')
       }
 
@@ -63,7 +69,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setError('')
         try {
-          const ok = await form.mutate([{ op: 'set', path: ['engines'], value: next }])
+          const ok = await config.mutate([{ op: 'set', path: ['engines'], value: next }])
           if (!ok) setError('保存失败，请刷新后重试 / Save failed; reload and retry.')
           return ok
         } catch (failure) {
@@ -137,12 +143,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'configForms'],
       apply(ctx) {
-        ctx.effect(() => ctx.configForms.whileServed([ROW_NS], () =>
-          ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-            name: 'plugins.row.config',
-            key: ROW_CONFIG_KEY,
-          }, EngineInventoryPage)),
-        ))
+        const form = ctx.configForms.get(ROW_NS)
+        ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+          name: 'plugins.row.config',
+          key: ROW_CONFIG_KEY,
+          inject: () => ({ config: form }),
+        }, EngineInventoryPage))
       },
     }
   },

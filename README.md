@@ -42,7 +42,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Then restart DSH. The same route installs a tag or a local checkout:
 
 ```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.1
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -91,7 +91,7 @@ tree / scan），外加一个引擎清单工具 `godot_engine`。
 安装：
 
 ```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.1
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
 ```
 
 添加引擎（路径示例用占位符，换成你自己的可执行文件）：

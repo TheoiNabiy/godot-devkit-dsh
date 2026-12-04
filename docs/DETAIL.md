@@ -152,7 +152,7 @@ flavor and source, so a run states which engine produced its diagnostics.
 七个项目工具（run / check / logs / eval / shot / tree / scan）加一个引擎清单工具
 `godot_engine`。
 
-- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.1`，
+- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2`，
   然后重启 DSH。
 - **引擎清单默认为空**，插件不预置任何本地路径。在 Harness 的
   **Plugins → godot-devkit-dsh → Configure** 里直接粘贴可执行文件路径即可（也可用
