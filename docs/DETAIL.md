@@ -80,6 +80,12 @@ godot_scan {}                                  // main scene, autoloads, counts,
   does not carry the channel.
 - A port that already answers is adopted only when it reports the same project;
   otherwise the call fails. Only instances this session started are terminated.
+- Each project gets its own bridge port and instance. Observation tools address an
+  instance by `project_path`; without it, a single running instance is used, and
+  several instances are an error rather than a guess.
+- Engine resolution is fail-loud: a project that expects 4.8 C# does not silently
+  run on a 4.7 standard build. Add the engine to `engines` or pin one in
+  `godot-devkit.json`.
 - `godot_eval` compiles and runs the snippet in a temporary node: synchronous
   inspection and small state changes work, long-running work does not.
 - `godot_shot` requires a real viewport, so it does not work on a headless run.
@@ -88,5 +94,33 @@ godot_scan {}                                  // main scene, autoloads, counts,
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `godotPath` | empty | Absolute path to the Godot executable. Empty resolves `godot` on PATH. |
-| `port` | `9090` | Bridge port for the live channel. |
+| `engines` | `[]` | Installed engines: `[{ name, path, version?, mono? }]`. Version and flavor are probed from `--version`; the optional fields are a fallback. |
+| `defaultEngine` | empty | Alias used when more than one engine fits a project. |
+| `port` | `9090` | First bridge port; each project is assigned a stable slot above it. |
+| `godotPath` | empty | Deprecated single-executable fallback. |
+
+## Engine resolution
+
+The profile lists what is installed; the project says what it needs.
+
+`<project>/godot-devkit.json` is read, never written, and safe to commit:
+
+```json
+{ "engine": { "version": "4.7", "mono": true }, "port": 9131 }
+```
+
+- `engine.name` picks an alias from `engines`; `engine.path` pins an executable.
+- `engine.version` and `engine.mono` tighten what the project already implies.
+- `port` pins the bridge port; otherwise a stable port is derived from the
+  project path.
+
+Without that file, `config/features` in `project.godot` supplies the expected
+version, and the usual C# markers (`C#` feature tag, `[dotnet]` section,
+`*.csproj`, `.godot/mono`) decide the flavor. The single matching engine from the
+inventory wins; zero or several matches is an error that lists the candidates.
+Override one call with `godot_run { engine: "4.7-mono" }` or set
+`GODOT_DEVKIT_ENGINE`. Precedence: tool argument, project file, environment,
+inventory (`engines`, legacy `godotPath`, `godot` on PATH).
+
+Every engine-touching result carries an `engine` block naming the path, version,
+flavor and source, so a run states which engine produced its diagnostics.

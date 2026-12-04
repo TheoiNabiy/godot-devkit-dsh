@@ -39,23 +39,38 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Then restart DSH. The same route installs a tag or a local checkout:
 
 ```
-```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.2.0
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.3.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
 Installing from the repository copies the package into the profile, so edits to a
-local checkout do not reach DSH until it is installed again. The two settings are
-`godotPath` (absolute engine executable; empty resolves `godot` on PATH) and
-`port` (bridge port, default 9090).
+local checkout do not reach DSH until it is installed again. The profile settings
+describe the machine, not the project:
+
+- `engines` — the installed Godot executables, each as `{ name, path }`. Version
+  and mono flavor are probed from `--version`; `version`/`mono` are a fallback
+  for executables that cannot report one.
+- `defaultEngine` — which alias wins when several engines fit a project.
+- `port` — first bridge port; each project gets a stable slot above it.
+- `godotPath` — deprecated single-executable fallback, still honored when it is
+  the only candidate.
+
+Which engine a project runs on is resolved per project: a committed
+`godot-devkit.json` pins one (`{"engine": {"version": "4.7", "mono": true}}` or
+`{"engine": {"name": "4.7-mono"}}`), otherwise the project's `config/features`
+and C# markers select it from the inventory. Every result states the engine it
+used, and a mismatch is an error that lists the candidates instead of silently
+using another version.
 
 ## Layout
 
 ```
 index.js            tool registrations
 src/engine.js       process channel: argv, bounded run, error parsing
+src/resolve.js      per-project engine facts: version strings, features, matching
+src/lookup.js       probe and precedence: argument, project file, env, inventory
 src/bridge.js       live channel: newline-JSON client, bridge install
-src/instance.js     managed instances, ownership rules
+src/instance.js     managed instances by project, port planning
 godot/bridge.gd     the in-game bridge (copied into the project on demand)
 fixtures/devkit-test  a minimal project for manual verification
 ```
@@ -67,8 +82,10 @@ Verification:
 ```sh
 node test/engine.test.mjs        # diagnostics parsing, argv, project discovery
 node test/bridge.test.mjs        # bridge install, autoload registration, path compare
+node test/resolve.test.mjs       # version parsing, project expectations, matching
+node test/lookup.test.mjs        # resolution precedence against a fake subprocess
 node test/probe.mjs 9090         # manual: every verb against a running instance
 ```
 
-The two `*.test.mjs` files are pure logic. `probe.mjs` needs a game started with
+The `*.test.mjs` files are pure logic. `probe.mjs` needs a game started with
 the bridge and is not part of the unit suite.

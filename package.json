@@ -1,8 +1,16 @@
 {
   "name": "godot-devkit-dsh",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Run, verify and observe a Godot 4 project from an agent: bounded batch runs, parse/build checks, and a live eval/screenshot/scene-tree channel.",
+  "description": "Run, verify and observe a Godot 4 project from an agent: per-project engine selection across versions and mono/.NET builds, bounded batch runs, parse/build checks, and a live eval/screenshot/scene-tree channel.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheoiNabiy/godot-devkit-dsh.git"
+  },
+  "homepage": "https://github.com/TheoiNabiy/godot-devkit-dsh",
+  "bugs": {
+    "url": "https://github.com/TheoiNabiy/godot-devkit-dsh/issues"
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",

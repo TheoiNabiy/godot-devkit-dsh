@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Godot devkit",
-    "description": "Run, verify and observe a Godot 4 project: bounded batch runs, parse/build checks, and a live eval, screenshot and scene-tree channel.",
+    "description": "Run, verify and observe a Godot 4 project: per-project engine selection across versions and mono/.NET builds, bounded batch runs, parse/build checks, and a live eval, screenshot and scene-tree channel.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,5 +1,6 @@
 // Manual end-to-end probe against a running instance. Not part of the unit
 // suite: it needs a game started with the bridge (node test/probe.mjs <port>).
+// Pass the port godot_run reported; instances are per project now.
 // Exercises every verb over real TCP and prints each response.
 import { request, waitUntilReady } from '../src/bridge.js'
 
