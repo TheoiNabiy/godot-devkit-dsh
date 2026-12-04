@@ -1,5 +1,7 @@
 # godot-devkit-dsh
 
+[English](README.md) | [中文](README.zh-CN.md)
+
 Drive a Godot 4 project from an agent: run it, verify it, and inspect the
 running game. The engine executable is chosen per project, so projects on
 different Godot versions — mono/.NET or standard — can run side by side.
@@ -31,7 +33,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Restart DSH. A tag or a local checkout installs the same way:
 
 ```sh
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.3
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -134,26 +136,6 @@ node test/resolve.test.mjs    # version parsing, project expectations, matching
 node test/lookup.test.mjs     # engine resolution precedence
 node test/probe.mjs 9090      # manual: every verb against a running instance
 ```
-
-## 中文
-
-在 agent 中运行、验证与观测 Godot 4 项目。引擎可执行文件按项目选择，因此不同
-Godot 版本、mono 或非 mono 的项目可以同时使用。
-
-- **工具**：`godot_run`（运行/启停实例）、`godot_check`（GDScript 检查、C#
-  构建、导入）、`godot_logs`、`godot_eval`、`godot_shot`、`godot_tree`、
-  `godot_scan`、`godot_engine`（引擎清单）。
-- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh`，
-  然后重启 DSH。
-- **添加引擎**：Plugins → godot-devkit-dsh → 行 `tool-godot-devkit` → Configure，
-  粘贴可执行文件路径并点 Add；也可以用 `godot_engine { action: "add", path: "…" }`。
-  插件不预置任何本地路径，`engines` 是 volatile 字段，保存后立即生效。
-- **按项目选引擎**：`project.godot` 的 `config/features` 和 C# 标记决定期望版本与
-  构建类型；项目可提交 `godot-devkit.json` 固定 `engine.version`/`engine.mono`、
-  `engine.name` 或 `engine.path`。只有唯一匹配时才使用，0 个或多个匹配直接报错
-  并列出候选。
-- **多项目并行**：每个项目独立实例与端口；`godot_logs`/`godot_eval`/`godot_shot`/
-  `godot_tree` 用 `project_path` 指定项目，`godot_run { stop: true }` 只停该项目。
 
 ## License
 
