@@ -1,7 +1,7 @@
 /**
  * Engine lookup: probe candidate executables, then apply the precedence chain
- *   tool argument > project godot-devkit.json > environment > machine inventory
- *   (profile `engines`, legacy `godotPath`, `godot` on PATH).
+ *   tool argument > project godot-devkit.json > environment > profile inventory.
+ * `godot` on PATH is only a fallback for a profile with no inventory at all.
  *
  * Probing is the only I/O here; it is cached per executable until the file's
  * mtime/size changes, so resolving on every tool call stays cheap.
@@ -124,13 +124,10 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
     candidates.push({ name: name || '', path: cleaned, source: candidateSource, info, error })
   }
   for (const entry of engines) await add(entry.path.trim(), entry.name || '', 'config', entry)
-  // The configured inventory is authoritative. Legacy `godotPath` and `godot`
-  // on PATH are fallbacks for a profile that has no inventory yet; mixing them
-  // in would turn one installed build into several equivalent candidates.
+  // The configured inventory is authoritative. `godot` on PATH is a fallback
+  // for a profile that has no inventory yet; mixing it in would turn one
+  // installed build into several equivalent candidates.
   if (engines.length === 0) {
-    if (typeof config.godotPath === 'string' && config.godotPath.trim()) {
-      await add(config.godotPath.trim(), '', 'legacy-config')
-    }
     let onPath = ''
     try {
       onPath = await subprocess.resolveExecutable('godot')
@@ -149,7 +146,7 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
     }
   }
 
-  const picked = pickEngine({ candidates, expectation: expected, defaultEngine: String(config.defaultEngine || '').trim() })
+  const picked = pickEngine({ candidates, expectation: expected })
   if (picked.error) {
     return {
       error: `${picked.error}. ${formatCandidates(picked.candidates || candidates)}${hintFor(expected)}`,
@@ -191,5 +188,5 @@ function formatCandidates(candidates) {
 
 function hintFor(expectation) {
   if (!expectation.version && expectation.mono !== true) return ''
-  return ' Pin one with godot-devkit.json (engine.name) or set defaultEngine to one of the candidates.'
+  return ' Pin one in godot-devkit.json (engine.name or engine.path), or remove the extra candidates from the inventory.'
 }

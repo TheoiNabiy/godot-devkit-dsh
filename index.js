@@ -48,9 +48,7 @@ export const Config = Schema.object({
       mono: Schema.boolean().default(false),
     }),
   ).default([]).volatile(),
-  defaultEngine: Schema.string().default(''),
   port: Schema.number().default(9090),
-  godotPath: Schema.string().default(''),
 })
 
 const text = (value) => [{ type: 'text', text: value }]
@@ -119,7 +117,7 @@ export function apply(ctx, config) {
   async function engineFor(project, argEngine) {
     return resolveEngine({
       subprocess: ctx.subprocess,
-      config: { ...pluginConfig, engines: readEngines() },
+      config: { engines: readEngines() },
       project,
       argEngine,
     })
@@ -159,8 +157,6 @@ export function apply(ctx, config) {
         version: '',
         mono: false,
       })),
-      default_engine: pluginConfig.defaultEngine || '',
-      legacy_godot_path: pluginConfig.godotPath || '',
     }
   }
 
@@ -185,7 +181,7 @@ export function apply(ctx, config) {
   }
 
   /** Persist the inventory through the profile's config editor. */
-  async function saveEngines(next) {
+  async function saveEngines(inventory) {
     const entry = ctx.fiber ? ctx.fiber.entry : undefined
     const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined
     if (entry === undefined || !editor || typeof editor.edit !== 'function') {
@@ -195,7 +191,14 @@ export function apply(ctx, config) {
       }
     }
     try {
-      await editor.edit(entry, (current) => ({ ...(current || {}), engines: next }))
+      await editor.edit(entry, (current) => {
+        const next = { ...(current || {}), engines: inventory }
+        // Engine selection lives in the project, never in the profile; drop the
+        // fields older versions used for it when the document is rewritten.
+        delete next.godotPath
+        delete next.defaultEngine
+        return next
+      })
       return { ok: true }
     } catch (error) {
       return { ok: false, error: String((error && error.message) || error) }
@@ -1095,7 +1098,6 @@ export function apply(ctx, config) {
             ok: { type: 'boolean', required: true },
             action: { type: 'string' },
             engines: { type: 'json' },
-            default_engine: { type: 'string' },
             added: { type: 'boolean' },
             removed: { type: 'boolean' },
             duplicate: { type: 'boolean' },
@@ -1117,7 +1119,6 @@ export function apply(ctx, config) {
                 (row.error ? `  (${row.error})` : ''),
             )
           }
-          if (value.default_engine) lines.push(`default: ${value.default_engine}`)
           return text(lines.join('\n'))
         },
       },
@@ -1133,7 +1134,6 @@ export function apply(ctx, config) {
             ok: true,
             action,
             engines: await describeEngines(engines),
-            default_engine: pluginConfig.defaultEngine || '',
           }
         }
 

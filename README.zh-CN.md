@@ -32,7 +32,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 然后重启 DSH。安装指定 tag 或本地目录同理：
 
 ```sh
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.5.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -77,9 +77,9 @@ godot_engine { action: "list" }
 不会静默换用其他版本。单次覆盖可用 `godot_run { engine: "4.7-mono" }`，或设置
 `GODOT_DEVKIT_ENGINE`。
 
-`engines` 有内容时它就是唯一来源；已废弃的 `godotPath` 和 PATH 上的 `godot`
-只在清单为空时使用。都不匹配项目时，运行或检查会报错并列出候选，`godot_scan`
-仍会报告项目的引擎期望。
+`engines` 有内容时它就是唯一来源；清单为空时回退到 PATH 上的 `godot`。仍不
+匹配项目时，运行或检查会报错并列出候选，`godot_scan` 仍会报告项目的引擎期望。
+profile 不再保存任何引擎选择。
 
 ## 使用
 

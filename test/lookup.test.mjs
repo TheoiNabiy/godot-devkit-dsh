@@ -155,22 +155,19 @@ test('a C# project rejects a non-mono engine with candidates named', async () =>
   assert.match(resolved.error, /Candidates: 48=4\.8 rc2/)
 })
 
-test('the legacy godotPath option still resolves when nothing else matches', async () => {
+test('an empty inventory falls back to godot on PATH', async () => {
   const root = mkdtempSync(join(tmpdir(), 'devkit-lookup-'))
-  const engines = fakeEngines(root, { '47.exe': '4.7.2.stable.official.a' })
+  const engine = join(root, '47.exe')
+  writeFileSync(engine, '')
   const project = gameProject(mkdtempSync(join(tmpdir(), 'devkit-game-')), { features: ['4.7'] })
-  const subprocess = fakeSubprocess({ [engines['4.7.2.stable.official.a']]: '4.7.2.stable.official.a' })
-  const resolved = await resolveEngine({
-    subprocess,
-    config: { godotPath: engines['4.7.2.stable.official.a'] },
-    project,
-  })
+  const subprocess = fakeSubprocess({ [engine]: '4.7.2.stable.official.a' }, { onPath: engine })
+  const resolved = await resolveEngine({ subprocess, config: {}, project })
   assert.equal(resolved.error, undefined)
-  assert.equal(resolved.engine.source, 'legacy-config')
+  assert.equal(resolved.engine.source, 'path')
   assert.equal(resolved.engine.info.majorMinor, '4.7')
 })
 
-test('a filled inventory is authoritative; legacy paths add no candidates', async () => {
+test('a filled inventory is authoritative; PATH adds no candidates', async () => {
   const root = mkdtempSync(join(tmpdir(), 'devkit-lookup-'))
   const engine = join(root, '47.exe')
   writeFileSync(engine, '')
@@ -178,7 +175,7 @@ test('a filled inventory is authoritative; legacy paths add no candidates', asyn
   const subprocess = fakeSubprocess({ [engine]: '4.7.2.stable.mono.official.a' }, { onPath: engine })
   const resolved = await resolveEngine({
     subprocess,
-    config: { engines: [{ name: '47-mono', path: engine }], godotPath: engine },
+    config: { engines: [{ name: '47-mono', path: engine }] },
     project,
   })
   assert.equal(resolved.error, undefined)

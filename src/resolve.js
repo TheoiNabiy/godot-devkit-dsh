@@ -209,15 +209,14 @@ export function engineProblems(info, expectation = {}) {
 
 /**
  * Pick one candidate out of the probed set. Deterministic: an exact flavor
- * match wins, then the newest patch, then `defaultEngine`, and anything still
- * tied is reported instead of guessed.
+ * match wins, then the newest patch; anything still tied is reported instead
+ * of guessed, so the project can pin one.
  * @param {object} spec
  * @param {Array<{name: string, path: string, source: string, info?: object, error?: string}>} spec.candidates
  * @param {{version?: string, mono?: boolean}} spec.expectation
- * @param {string} [spec.defaultEngine]
  * @returns {{engine?: object, error?: string, candidates?: object[]}}
  */
-export function pickEngine({ candidates, expectation = {}, defaultEngine = '' }) {
+export function pickEngine({ candidates, expectation = {} }) {
   const usable = candidates.filter((candidate) => candidate.info)
   if (usable.length === 0) return { error: 'no usable Godot executable', candidates }
   const matches = usable.filter((candidate) => engineProblems(candidate.info, expectation).length === 0)
@@ -242,8 +241,6 @@ export function pickEngine({ candidates, expectation = {}, defaultEngine = '' })
     (candidate) => candidate.info.version === best.info.version && candidate.info.mono === best.info.mono,
   )
   if (tied.length === 1) return { engine: best }
-  const named = defaultEngine ? tied.find((candidate) => candidate.name === defaultEngine) : undefined
-  if (named) return { engine: named }
   return {
     error: `ambiguous engine: ${tied.length} candidates match ${describeExpectation(expectation)}`,
     candidates: tied,

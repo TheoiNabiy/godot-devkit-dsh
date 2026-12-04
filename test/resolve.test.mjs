@@ -143,9 +143,7 @@ test('pickEngine reports an ambiguous or empty field instead of guessing', () =>
   ]
   const ambiguous = pickEngine({ candidates: same, expectation: { version: '4.7', mono: true } })
   assert.match(ambiguous.error, /ambiguous engine/)
-
-  const chosen = pickEngine({ candidates: same, expectation: { version: '4.7', mono: true }, defaultEngine: 'y' })
-  assert.equal(chosen.engine.name, 'y')
+  assert.equal(ambiguous.candidates.length, 2)
 
   const none = pickEngine({
     candidates: [{ name: 'only', path: 'o', source: 'config', info: info('4.6.stable.official.o') }],

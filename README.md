@@ -33,7 +33,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Restart DSH. A tag or a local checkout installs the same way:
 
 ```sh
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.2
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.5.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -81,10 +81,10 @@ is an error that lists the candidates; the plugin never silently uses another
 version. Override one call with `godot_run { engine: "4.7-mono" }`, or set
 `GODOT_DEVKIT_ENGINE`.
 
-When the inventory has entries it is the only source; the deprecated `godotPath`
-and `godot` on PATH are used only while it is empty. If nothing matches the
-project, a run or check reports the candidates; `godot_scan` still reports the
-expectation.
+When the inventory has entries it is the only source. With an empty inventory,
+`godot` on PATH is tried; if that does not match the project either, a run or
+check reports the candidates, while `godot_scan` still reports the expectation.
+The profile never stores an engine selection.
 
 ## Use
 
