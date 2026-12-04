@@ -124,16 +124,21 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
     candidates.push({ name: name || '', path: cleaned, source: candidateSource, info, error })
   }
   for (const entry of engines) await add(entry.path.trim(), entry.name || '', 'config', entry)
-  if (typeof config.godotPath === 'string' && config.godotPath.trim()) {
-    await add(config.godotPath.trim(), '', 'legacy-config')
+  // The configured inventory is authoritative. Legacy `godotPath` and `godot`
+  // on PATH are fallbacks for a profile that has no inventory yet; mixing them
+  // in would turn one installed build into several equivalent candidates.
+  if (engines.length === 0) {
+    if (typeof config.godotPath === 'string' && config.godotPath.trim()) {
+      await add(config.godotPath.trim(), '', 'legacy-config')
+    }
+    let onPath = ''
+    try {
+      onPath = await subprocess.resolveExecutable('godot')
+    } catch {
+      onPath = ''
+    }
+    if (onPath) await add(onPath, '', 'path')
   }
-  let onPath = ''
-  try {
-    onPath = await subprocess.resolveExecutable('godot')
-  } catch {
-    onPath = ''
-  }
-  if (onPath) await add(onPath, '', 'path')
 
   if (candidates.length === 0) {
     return {

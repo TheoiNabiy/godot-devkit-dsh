@@ -170,6 +170,22 @@ test('the legacy godotPath option still resolves when nothing else matches', asy
   assert.equal(resolved.engine.info.majorMinor, '4.7')
 })
 
+test('a filled inventory is authoritative; legacy paths add no candidates', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-lookup-'))
+  const engine = join(root, '47.exe')
+  writeFileSync(engine, '')
+  const project = gameProject(mkdtempSync(join(tmpdir(), 'devkit-game-')), { features: ['4.7', 'C#'], mono: true })
+  const subprocess = fakeSubprocess({ [engine]: '4.7.2.stable.mono.official.a' }, { onPath: engine })
+  const resolved = await resolveEngine({
+    subprocess,
+    config: { engines: [{ name: '47-mono', path: engine }], godotPath: engine },
+    project,
+  })
+  assert.equal(resolved.error, undefined)
+  assert.equal(resolved.engine.source, 'config')
+  assert.equal(resolved.candidates.length, 1)
+})
+
 test('an engine-free inventory is reported, never guessed', async () => {
   const project = gameProject(mkdtempSync(join(tmpdir(), 'devkit-game-')), { features: ['4.7'] })
   const resolved = await resolveEngine({ subprocess: fakeSubprocess({}), config: {}, project })

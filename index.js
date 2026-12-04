@@ -22,7 +22,7 @@ import {
   summarizeSuite,
   toRes,
 } from './src/engine.js'
-import { ensureBridge, request } from './src/bridge.js'
+import { ensureBridge, evalResult, request } from './src/bridge.js'
 import { probeEngine, resolveEngine } from './src/lookup.js'
 import {
   PROJECT_CONFIG_FILE,
@@ -812,7 +812,7 @@ export function apply(ctx, config) {
         code: {
           type: 'string',
           required: true,
-          description: 'GDScript statements; the final expression or an explicit return is the result.',
+          description: 'GDScript statements; the value of an explicit return is the result. A bare final expression is not captured.',
         },
         timeout_ms: { type: 'integer', description: 'Give up after this many milliseconds. Default 15000.' },
       },
@@ -840,8 +840,7 @@ export function apply(ctx, config) {
         if (!target.ok) return { ok: false, error: target.error }
         const response = await bridgeCall(target.port, 'eval', { code: args.code }, Number.isInteger(args.timeout_ms) ? args.timeout_ms : 15000)
         if (response.ok) {
-          const result = response.result && typeof response.result === 'object' ? response.result.result : null
-          return { ok: true, result, project: target.project, port: target.port }
+          return { ok: true, result: evalResult(response), project: target.project, port: target.port }
         }
         return { ok: false, error: response.error, project: target.project, port: target.port }
       },

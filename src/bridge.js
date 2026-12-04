@@ -74,6 +74,18 @@ export function request(port, cmd, params = {}, timeoutMs = 15000) {
 }
 
 /**
+ * The value a bridge command produced. The bridge wraps it once as
+ * `{ ok, result }`, and `request` already unwraps that envelope, so a second
+ * `result.result` would drop every dictionary and scalar.
+ * @param {{ ok?: boolean, result?: unknown } | undefined} response
+ * @returns {unknown} the command's value, or null when it carried none.
+ */
+export function evalResult(response) {
+  if (!response || response.result === undefined) return null
+  return response.result
+}
+
+/**
  * Wait until a bridge answers, or the deadline passes.
  * @param {number} port
  * @param {number} timeoutMs

@@ -81,9 +81,10 @@ is an error that lists the candidates; the plugin never silently uses another
 version. Override one call with `godot_run { engine: "4.7-mono" }`, or set
 `GODOT_DEVKIT_ENGINE`.
 
-With no engine configured, resolution falls back to the deprecated `godotPath`
-and then `godot` on PATH. If neither matches the project, a run or check fails
-with the candidates; `godot_scan` still reports the project's expectation.
+When the inventory has entries it is the only source; the deprecated `godotPath`
+and `godot` on PATH are used only while it is empty. If nothing matches the
+project, a run or check reports the candidates; `godot_scan` still reports the
+expectation.
 
 ## Use
 
@@ -131,6 +132,8 @@ or drive the wrong game.
   answers is adopted only when it reports the same project; otherwise the call
   fails instead of driving the wrong game.
 - `godot_shot` needs a real viewport, so it does not work on a headless run.
+- `godot_eval` returns the value of an explicit `return`; a bare final
+  expression is not captured.
 
 ## Development
 

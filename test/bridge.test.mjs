@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BRIDGE_MARKER, BRIDGE_RELATIVE, BRIDGE_AUTOLOAD, ensureBridge, registerAutoload } from '../src/bridge.js'
+import { BRIDGE_MARKER, BRIDGE_RELATIVE, BRIDGE_AUTOLOAD, ensureBridge, evalResult, registerAutoload } from '../src/bridge.js'
 import { samePath } from '../src/instance.js'
 
 function project(files = { 'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="demo"\n' }) {
@@ -65,4 +65,11 @@ test('registerAutoload creates the section when the file has none', () => {
 test('samePath ignores separators, case and trailing slashes', () => {
   assert.equal(samePath('C:\\Game\\Project\\', 'c:/game/project'), true)
   assert.equal(samePath('C:\\Game\\A', 'C:\\Game\\B'), false)
+})
+
+test('evalResult returns the unwrapped payload exactly once', () => {
+  assert.equal(evalResult({ ok: true, result: 42 }), 42)
+  assert.deepEqual(evalResult({ ok: true, result: { answer: 42 } }), { answer: 42 })
+  assert.equal(evalResult({ ok: true, result: null }), null)
+  assert.equal(evalResult({ ok: true }), null)
 })
