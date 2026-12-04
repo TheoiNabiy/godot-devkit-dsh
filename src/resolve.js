@@ -233,3 +233,45 @@ export function describeExpectation(expectation = {}) {
   if (expectation.mono === true) parts.push('C#/.NET')
   return parts.length > 0 ? parts.join(' ') : 'an unspecified engine'
 }
+
+/**
+ * Default alias for a probed engine: `4.7.2-mono`, `4.8-standard`.
+ * @param {{version?: string, majorMinor?: string, mono?: boolean}} info
+ * @returns {string}
+ */
+export function engineLabel(info = {}) {
+  const version = String(info.version || info.majorMinor || 'engine').trim() || 'engine'
+  return `${version}-${info.mono ? 'mono' : 'standard'}`
+}
+
+/**
+ * Make an alias unique within an inventory, appending `-2`, `-3`, ... as needed.
+ * @param {string} base
+ * @param {Array<{name?: string}>} engines
+ * @returns {string}
+ */
+export function uniqueEngineName(base, engines = []) {
+  const clean = String(base || 'engine').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'engine'
+  const names = new Set((engines || []).map((entry) => entry && entry.name).filter(Boolean))
+  if (!names.has(clean)) return clean
+  let index = 2
+  while (names.has(`${clean}-${index}`)) index++
+  return `${clean}-${index}`
+}
+
+/**
+ * Find an inventory row by alias or by executable path.
+ * @param {Array<{name?: string, path?: string}>} engines
+ * @param {string} needle
+ * @returns {object|null}
+ */
+export function findEngineEntry(engines, needle) {
+  const target = String(needle || '').trim()
+  if (!target) return null
+  const list = engines || []
+  return (
+    list.find((entry) => entry && entry.name === target) ||
+    list.find((entry) => entry && entry.path && projectKey(entry.path) === projectKey(target)) ||
+    null
+  )
+}

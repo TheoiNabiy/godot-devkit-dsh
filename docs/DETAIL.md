@@ -1,7 +1,7 @@
 # Godot devkit
 
-Seven tools for driving a Godot 4 project from an agent, grouped by what they
-actually provide rather than by engine API.
+Seven project tools for driving a Godot 4 project from an agent, plus one
+inventory verb, grouped by what they actually provide rather than by engine API.
 
 | Tool | Provides |
 | --- | --- |
@@ -12,8 +12,9 @@ actually provide rather than by engine API.
 | `godot_shot` | Observation: viewport to PNG, optionally after a delay |
 | `godot_tree` | Observation: compact scene tree |
 | `godot_scan` | Observation: static project inventory, no engine boot |
+| `godot_engine` | Inventory: list, add or remove engine executables |
 
-Anything the engine can do but these seven cannot is `godot_eval`. There is no
+Anything the engine can do but these cannot is `godot_eval`. There is no
 per-API vocabulary, no prompt section, and no state in the project beyond one
 small bridge script.
 
@@ -94,10 +95,26 @@ godot_scan {}                                  // main scene, autoloads, counts,
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `engines` | `[]` | Installed engines: `[{ name, path, version?, mono? }]`. Version and flavor are probed from `--version`; the optional fields are a fallback. |
+| `engines` | `[]` | Installed engines: `[{ name, path, version?, mono? }]`. Empty by default; add rows with `godot_engine`. Version and flavor are probed from `--version`; the optional fields are a fallback. |
 | `defaultEngine` | empty | Alias used when more than one engine fits a project. |
 | `port` | `9090` | First bridge port; each project is assigned a stable slot above it. |
 | `godotPath` | empty | Deprecated single-executable fallback. |
+
+## Configuring engines
+
+No executable path is baked into the package. The inventory starts empty and is
+filled at runtime:
+
+```
+godot_engine {}                                      // list with probed versions
+godot_engine { action: "add", path: "<engine>" }     // probe --version, save, restart the plugin
+godot_engine { action: "add", path: "<engine>", save: false }  // preview only
+godot_engine { action: "remove", name: "4.7-mono" }
+```
+
+The alias defaults to `<version>-<mono|standard>` and is made unique; adding an
+executable that is already listed is reported instead of duplicated. Saving goes
+through the profile config editor, so the entry survives restarts.
 
 ## Engine resolution
 
@@ -124,3 +141,25 @@ inventory (`engines`, legacy `godotPath`, `godot` on PATH).
 
 Every engine-touching result carries an `engine` block naming the path, version,
 flavor and source, so a run states which engine produced its diagnostics.
+
+## 中文说明
+
+七个项目工具（run / check / logs / eval / shot / tree / scan）加一个引擎清单工具
+`godot_engine`。
+
+- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.0`，
+  然后重启 DSH。
+- **引擎清单默认为空**，插件不预置任何本地路径。用
+  `godot_engine { action: "add", path: "<引擎可执行文件>" }` 添加：它会运行
+  `--version` 探测版本与 mono/.NET，把 `{ name, path }` 写入插件配置并重启插件生效；
+  `save: false` 只预览，`godot_engine {}` 列出已配置引擎。
+- **按项目选引擎**：项目里提交 `godot-devkit.json` 固定 `engine.name` /
+  `engine.path` / `engine.version` + `engine.mono` 和可选端口；没写时按
+  `project.godot` 的 `config/features` 与 C# 标记从清单中选，唯一匹配才使用，
+  0 个或多个匹配直接报错并列出候选，不会静默换版本。
+- **多项目并行**：每个项目独立实例与端口；`godot_eval` / `godot_shot` /
+  `godot_tree` / `godot_logs` 用 `project_path` 定位实例；`godot_run { stop: true }`
+  只停该项目的实例。
+- **结果可追溯**：`godot_run` / `godot_check` / `godot_scan` 的结果带 `engine`
+  块，写明路径、版本、mono 与来源（argument / project / environment / config /
+  legacy-config / path）。

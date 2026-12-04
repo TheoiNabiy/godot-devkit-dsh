@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Godot 开发工具",
-    "description": "运行、验证与观测 Godot 4 项目：按项目解析引擎版本与 mono/.NET 构建，有界批处理运行、脚本编译检查，以及运行中的 eval、截图与场景树通道。",
+    "description": "运行、验证与观测 Godot 4 项目：按项目解析引擎版本与 mono/.NET 构建，引擎清单在运行时按路径添加（不预置本地路径），并支持有界批处理运行、脚本编译检查，以及运行中的 eval、截图与场景树通道。",
     "detail": "docs/DETAIL.md"
   }
 }

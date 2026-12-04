@@ -1,7 +1,7 @@
 # godot-devkit-dsh
 
-Agent tools for a Godot 4 project, in seven verbs: run, check, logs, eval, shot,
-tree, scan.
+Agent tools for a Godot 4 project: seven project verbs — run, check, logs, eval,
+shot, tree, scan — plus one engine-inventory verb, `godot_engine`.
 
 - **Channel** — `godot_run` runs a headless project to completion under a deadline
   and reports exit code, a diagnosis, output tails and `file:line` diagnostics;
@@ -13,6 +13,9 @@ tree, scan.
 - **Observation** — `godot_eval`, `godot_shot` and `godot_tree` talk to the
   running game over a small newline-JSON bridge; `godot_scan` inventories a
   project without booting the engine.
+- **Engines** — `godot_engine` lists the configured executables or adds/removes
+  one by path. No path is preconfigured: nothing about this machine is baked into
+  the package.
 
 A headless run refreshes the global class cache first when it is missing or older
 than the newest script (`refresh: "auto"`), which is what makes `class_name`
@@ -39,7 +42,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Then restart DSH. The same route installs a tag or a local checkout:
 
 ```
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.3.1
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -47,9 +50,10 @@ Installing from the repository copies the package into the profile, so edits to 
 local checkout do not reach DSH until it is installed again. The profile settings
 describe the machine, not the project:
 
-- `engines` — the installed Godot executables, each as `{ name, path }`. Version
-  and mono flavor are probed from `--version`; `version`/`mono` are a fallback
-  for executables that cannot report one.
+- `engines` — the installed Godot executables, each as `{ name, path }`. Add them
+  with `godot_engine { action: "add", path: "..." }`; version and mono flavor are
+  probed from `--version`, and `version`/`mono` are a fallback for executables
+  that cannot report one. The list is empty by default.
 - `defaultEngine` — which alias wins when several engines fit a project.
 - `port` — first bridge port; each project gets a stable slot above it.
 - `godotPath` — deprecated single-executable fallback, still honored when it is
@@ -58,9 +62,42 @@ describe the machine, not the project:
 Which engine a project runs on is resolved per project: a committed
 `godot-devkit.json` pins one (`{"engine": {"version": "4.7", "mono": true}}` or
 `{"engine": {"name": "4.7-mono"}}`), otherwise the project's `config/features`
-and C# markers select it from the inventory. Every result states the engine it
-used, and a mismatch is an error that lists the candidates instead of silently
-using another version.
+and committed C# markers select it from the inventory. Every result states the
+engine it used, and a mismatch is an error that lists the candidates instead of
+silently using another version.
+
+## 中文说明
+
+面向 Godot 4 项目的 agent 工具：七个项目工具（run / check / logs / eval / shot /
+tree / scan），外加一个引擎清单工具 `godot_engine`。
+
+- **引擎按项目解析**：profile 里只放“这台机器装了哪些引擎”，项目里用
+  `godot-devkit.json` 固定版本与构建（`{"engine": {"version": "4.7", "mono": true}}`
+  或 `{"engine": {"name": "4.7-mono"}}`）。插件不预置任何本地路径，`engines`
+  默认为空，用 `godot_engine` 添加。
+- **不静默换版本**：项目期望与已配置引擎对不上时直接报错并列出候选，避免用错
+  版本打开工程、重写 `.godot` 缓存。
+- **多项目并行**：每个项目独立实例与端口；`godot_logs` / `godot_eval` /
+  `godot_shot` / `godot_tree` 用 `project_path` 指定项目，`godot_run { stop: true }`
+  只停该项目的实例。
+- **验证**：`godot_check` 做 GDScript 解析检查、C# 构建或导入；
+  `godot_scan` 不启动引擎即可盘点项目与引擎期望。
+
+安装：
+
+```
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.0
+```
+
+添加引擎（路径示例用占位符，换成你自己的可执行文件）：
+
+```
+godot_engine { action: "add", path: "<你的 Godot 可执行文件>" }
+godot_engine { action: "list" }
+```
+
+`godot_engine` 会运行 `<引擎> --version` 探测版本与 mono/.NET 构建，再把
+`{ name, path }` 写入插件配置；`save: false` 只预览、不落盘。
 
 ## Layout
 

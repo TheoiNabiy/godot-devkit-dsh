@@ -2,11 +2,12 @@
  * godot-devkit: the three things an agent actually needs from a game engine —
  * a process channel, static verification, and live observation.
  *
- * Seven tools, no prompt sections, no vocabulary of engine API aliases.
- * Anything beyond these primitives is `godot_eval`.
+ * Seven project tools plus one inventory verb (`godot_engine`), no prompt
+ * sections, no vocabulary of engine API aliases. Anything beyond these
+ * primitives is `godot_eval`.
  */
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import {
@@ -22,13 +23,16 @@ import {
   toRes,
 } from './src/engine.js'
 import { ensureBridge, request } from './src/bridge.js'
-import { resolveEngine } from './src/lookup.js'
+import { probeEngine, resolveEngine } from './src/lookup.js'
 import {
   PROJECT_CONFIG_FILE,
   describeExpectation,
+  engineLabel,
+  findEngineEntry,
   projectKey,
   readProjectConfig,
   readProjectExpectation,
+  uniqueEngineName,
 } from './src/resolve.js'
 import { instanceFor, instanceIndex, planPort, readNewOutput, samePath, startInstance, stopAll, stopInstance } from './src/instance.js'
 
@@ -133,6 +137,46 @@ export function apply(ctx, config) {
       })),
       default_engine: pluginConfig.defaultEngine || '',
       legacy_godot_path: pluginConfig.godotPath || '',
+    }
+  }
+
+  /** The inventory rows the plugin can actually use. */
+  function currentEngines() {
+    return (Array.isArray(pluginConfig.engines) ? pluginConfig.engines : [])
+      .filter((entry) => entry && typeof entry.path === 'string' && entry.path.trim())
+      .map((entry) => ({ name: String(entry.name || '').trim(), path: entry.path.trim() }))
+  }
+
+  async function describeEngines(list) {
+    const rows = []
+    for (const entry of list) {
+      const probe = await probeEngine(ctx.subprocess, entry.path)
+      rows.push({
+        name: entry.name || '',
+        path: entry.path,
+        ...(probe.info
+          ? { version: probe.info.version, mono: probe.info.mono, channel: probe.info.channel || '' }
+          : { error: probe.error }),
+      })
+    }
+    return rows
+  }
+
+  /** Persist the inventory through the profile's config editor. */
+  async function saveEngines(next) {
+    const entry = ctx.fiber ? ctx.fiber.entry : undefined
+    const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined
+    if (entry === undefined || !editor || typeof editor.edit !== 'function') {
+      return {
+        ok: false,
+        error: 'configuration cannot be saved in this profile; add the engine to the engines option manually',
+      }
+    }
+    try {
+      await editor.edit(entry, (current) => ({ ...(current || {}), engines: next }))
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: String((error && error.message) || error) }
     }
   }
 
@@ -996,6 +1040,165 @@ export function apply(ctx, config) {
         const inventory = scanProject(project.project)
         const cap = Number.isInteger(args.max_scenes) ? args.max_scenes : 200
         return { ok: true, ...inventory, engine: staticEngineInfo(project.project), scenes: inventory.scenes.slice(0, cap) }
+      },
+    }),
+
+    defineTool({
+      name: 'godot_engine',
+      description:
+        'Manage the engine executables this plugin knows about: list them with probed versions, or add/remove one by path. Adding probes --version and saves the path to the plugin configuration, then restarts the plugin to apply it. No path is preconfigured; use save:false to preview a change without writing.',
+      parameters: {
+        action: {
+          type: 'string',
+          enum: ['list', 'add', 'remove'],
+          description: 'list shows the inventory; add and remove change it. Default list.',
+        },
+        path: {
+          type: 'string',
+          description: 'Executable path for add; relative paths resolve against the session directory. Also accepted by remove.',
+        },
+        name: {
+          type: 'string',
+          description: 'Alias for add (defaults to <version>-<mono|standard>), or the alias/path to remove.',
+        },
+        save: {
+          type: 'boolean',
+          description: 'Persist add/remove in the plugin configuration. Default true; false previews the change.',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            ok: { type: 'boolean', required: true },
+            action: { type: 'string' },
+            engines: { type: 'json' },
+            default_engine: { type: 'string' },
+            added: { type: 'boolean' },
+            removed: { type: 'boolean' },
+            duplicate: { type: 'boolean' },
+            saved: { type: 'boolean' },
+            restart: { type: 'boolean' },
+            message: { type: 'string' },
+            error: { type: 'string' },
+          },
+        },
+        render(_args, value) {
+          if (!value.ok) return text(`error: ${value.error}`)
+          const lines = []
+          if (value.message) lines.push(value.message)
+          const rows = Array.isArray(value.engines) ? value.engines : []
+          if (rows.length === 0) lines.push('(no engines configured)')
+          for (const row of rows) {
+            lines.push(
+              `  ${row.name || '(unnamed)'}  ${row.version || '?'}${row.mono ? ' mono' : ''}  ${row.path}` +
+                (row.error ? `  (${row.error})` : ''),
+            )
+          }
+          if (value.default_engine) lines.push(`default: ${value.default_engine}`)
+          return text(lines.join('\n'))
+        },
+      },
+      timeoutMs: 60000,
+      isConcurrencySafe: () => false,
+      async execute(args, exec) {
+        const action = typeof args.action === 'string' ? args.action : 'list'
+        const engines = currentEngines()
+        const save = args.save !== false
+
+        if (action === 'list') {
+          return {
+            ok: true,
+            action,
+            engines: await describeEngines(engines),
+            default_engine: pluginConfig.defaultEngine || '',
+          }
+        }
+
+        if (action === 'add') {
+          const input = typeof args.path === 'string' ? args.path.trim() : ''
+          if (!input) return { ok: false, error: 'path is required for add' }
+          const absolute = isAbsolute(input) ? input : resolve(sessionDirectory(exec), input)
+          const probe = await probeEngine(ctx.subprocess, absolute)
+          if (!probe.info) return { ok: false, error: probe.error || `cannot read a version from ${absolute}` }
+          const duplicate = engines.find((entry) => projectKey(entry.path) === projectKey(absolute))
+          if (duplicate) {
+            return {
+              ok: true,
+              action,
+              engines: await describeEngines(engines),
+              duplicate: true,
+              added: false,
+              saved: false,
+              message: `already configured as ${duplicate.name || duplicate.path}`,
+            }
+          }
+          const alias = uniqueEngineName(String(args.name || '').trim() || engineLabel(probe.info), engines)
+          const entry = { name: alias, path: absolute }
+          const next = [...engines, entry]
+          const rows = await describeEngines(next)
+          const label = `${alias} (${probe.info.version}${probe.info.mono ? ' mono' : ''})`
+          if (!save) {
+            return {
+              ok: true,
+              action,
+              engines: rows,
+              added: true,
+              saved: false,
+              message: `would add ${label}; pass save:true to persist`,
+            }
+          }
+          const stored = await saveEngines(next)
+          if (!stored.ok) return { ok: false, error: stored.error, engines: rows, added: false, saved: false }
+          return {
+            ok: true,
+            action,
+            engines: rows,
+            added: true,
+            saved: true,
+            restart: true,
+            message: `added ${label}; the plugin restarts to apply it`,
+          }
+        }
+
+        if (action === 'remove') {
+          const needle = String(args.name || args.path || '').trim()
+          if (!needle) return { ok: false, error: 'name or path is required for remove' }
+          const found = findEngineEntry(engines, needle)
+          if (!found) {
+            return {
+              ok: false,
+              error: `no engine "${needle}"; configured: ${engines.map((entry) => entry.name || entry.path).join(', ') || 'none'}`,
+            }
+          }
+          const next = engines.filter((entry) => entry !== found)
+          const rows = await describeEngines(next)
+          const label = found.name || found.path
+          if (!save) {
+            return {
+              ok: true,
+              action,
+              engines: rows,
+              removed: true,
+              saved: false,
+              message: `would remove ${label}; pass save:true to persist`,
+            }
+          }
+          const stored = await saveEngines(next)
+          if (!stored.ok) return { ok: false, error: stored.error, engines: rows, removed: false, saved: false }
+          return {
+            ok: true,
+            action,
+            engines: rows,
+            removed: true,
+            saved: true,
+            restart: true,
+            message: `removed ${label}; the plugin restarts to apply it`,
+          }
+        }
+
+        return { ok: false, error: `unknown action: ${action}` }
       },
     }),
   ]
