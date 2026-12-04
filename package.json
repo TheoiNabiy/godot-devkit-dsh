@@ -1,6 +1,6 @@
 {
   "name": "godot-devkit-dsh",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Run, verify and observe a Godot 4 project from an agent: per-project engine selection across versions and mono/.NET builds, a runtime engine inventory, bounded batch runs, parse/build checks, and a live eval/screenshot/scene-tree channel.",
   "repository": {
@@ -13,11 +13,13 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "src",
     "godot",
     "locale/*.json",
@@ -44,6 +46,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "license": "MIT"

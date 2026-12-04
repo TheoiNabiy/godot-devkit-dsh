@@ -46,7 +46,7 @@ export const Config = Schema.object({
       version: Schema.string().default(''),
       mono: Schema.boolean().default(false),
     }),
-  ).default([]),
+  ).default([]).volatile(),
   defaultEngine: Schema.string().default(''),
   port: Schema.number().default(9090),
   godotPath: Schema.string().default(''),
@@ -96,9 +96,23 @@ export function apply(ctx, config) {
     return resolveProject(input, sessionDirectory(exec))
   }
 
+  /** The engine inventory, plain even though the config field is volatile (UI-editable). */
+  function readEngines() {
+    const raw = pluginConfig.engines
+    const list = raw && typeof raw.get === 'function' ? raw.get() : raw
+    return (Array.isArray(list) ? list : [])
+      .filter((entry) => entry && typeof entry.path === 'string' && entry.path.trim())
+      .map((entry) => ({ name: String(entry.name || '').trim(), path: entry.path.trim() }))
+  }
+
   /** Resolve the engine this project needs; the result always names its source. */
   async function engineFor(project, argEngine) {
-    return resolveEngine({ subprocess: ctx.subprocess, config: pluginConfig, project, argEngine })
+    return resolveEngine({
+      subprocess: ctx.subprocess,
+      config: { ...pluginConfig, engines: readEngines() },
+      project,
+      argEngine,
+    })
   }
 
   function engineBlock(resolved) {
@@ -129,11 +143,11 @@ export function apply(ctx, config) {
       expected: { version: expectation.version, mono: expectation.mono, signals: expectation.signals },
       project_file: projectFile.present ? PROJECT_CONFIG_FILE : '',
       project_file_error: projectFile.ok ? '' : projectFile.error,
-      configured: (Array.isArray(pluginConfig.engines) ? pluginConfig.engines : []).map((entry) => ({
-        name: entry.name || '',
+      configured: readEngines().map((entry) => ({
+        name: entry.name,
         path: entry.path,
-        version: entry.version || '',
-        mono: Boolean(entry.mono),
+        version: '',
+        mono: false,
       })),
       default_engine: pluginConfig.defaultEngine || '',
       legacy_godot_path: pluginConfig.godotPath || '',
@@ -142,9 +156,7 @@ export function apply(ctx, config) {
 
   /** The inventory rows the plugin can actually use. */
   function currentEngines() {
-    return (Array.isArray(pluginConfig.engines) ? pluginConfig.engines : [])
-      .filter((entry) => entry && typeof entry.path === 'string' && entry.path.trim())
-      .map((entry) => ({ name: String(entry.name || '').trim(), path: entry.path.trim() }))
+    return readEngines()
   }
 
   async function describeEngines(list) {
@@ -1046,7 +1058,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'godot_engine',
       description:
-        'Manage the engine executables this plugin knows about: list them with probed versions, or add/remove one by path. Adding probes --version and saves the path to the plugin configuration, then restarts the plugin to apply it. No path is preconfigured; use save:false to preview a change without writing.',
+        'Manage the engine executables this plugin knows about: list them with probed versions, or add/remove one by path. The same inventory is editable in the Harness Plugins page (Configure on this bundle’s row). Adding probes --version and saves the path to the plugin configuration; the field is volatile, so it applies without a restart. No path is preconfigured; use save:false to preview a change without writing.',
       parameters: {
         action: {
           type: 'string',
@@ -1157,8 +1169,8 @@ export function apply(ctx, config) {
             engines: rows,
             added: true,
             saved: true,
-            restart: true,
-            message: `added ${label}; the plugin restarts to apply it`,
+            restart: false,
+            message: `added ${label}; it applies immediately`,
           }
         }
 
@@ -1193,8 +1205,8 @@ export function apply(ctx, config) {
             engines: rows,
             removed: true,
             saved: true,
-            restart: true,
-            message: `removed ${label}; the plugin restarts to apply it`,
+            restart: false,
+            message: `removed ${label}; it applies immediately`,
           }
         }
 

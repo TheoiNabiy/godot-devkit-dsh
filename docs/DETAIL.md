@@ -95,7 +95,7 @@ godot_scan {}                                  // main scene, autoloads, counts,
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `engines` | `[]` | Installed engines: `[{ name, path, version?, mono? }]`. Empty by default; add rows with `godot_engine`. Version and flavor are probed from `--version`; the optional fields are a fallback. |
+| `engines` | `[]` | Installed engines: `[{ name, path, version?, mono? }]`. Empty by default and editable in the Harness Plugins page (Configure) or with `godot_engine`. Volatile: a saved entry applies without restarting the plugin. Version and flavor are probed from `--version`; the optional fields are a fallback. |
 | `defaultEngine` | empty | Alias used when more than one engine fits a project. |
 | `port` | `9090` | First bridge port; each project is assigned a stable slot above it. |
 | `godotPath` | empty | Deprecated single-executable fallback. |
@@ -103,11 +103,16 @@ godot_scan {}                                  // main scene, autoloads, counts,
 ## Configuring engines
 
 No executable path is baked into the package. The inventory starts empty and is
-filled at runtime:
+filled from the Harness or from an agent:
+
+- **Plugins → godot-devkit-dsh → Configure**: paste an executable path into the
+  field and press Add. The page writes the volatile `engines` field, so the
+  running plugin picks the entry up without a restart.
+- **Agent side** — the same inventory, with a `--version` probe before saving:
 
 ```
 godot_engine {}                                      // list with probed versions
-godot_engine { action: "add", path: "<engine>" }     // probe --version, save, restart the plugin
+godot_engine { action: "add", path: "<engine>" }     // probe --version and save
 godot_engine { action: "add", path: "<engine>", save: false }  // preview only
 godot_engine { action: "remove", name: "4.7-mono" }
 ```
@@ -147,12 +152,13 @@ flavor and source, so a run states which engine produced its diagnostics.
 七个项目工具（run / check / logs / eval / shot / tree / scan）加一个引擎清单工具
 `godot_engine`。
 
-- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.0`，
+- **安装**：`dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.4.1`，
   然后重启 DSH。
-- **引擎清单默认为空**，插件不预置任何本地路径。用
-  `godot_engine { action: "add", path: "<引擎可执行文件>" }` 添加：它会运行
-  `--version` 探测版本与 mono/.NET，把 `{ name, path }` 写入插件配置并重启插件生效；
-  `save: false` 只预览，`godot_engine {}` 列出已配置引擎。
+- **引擎清单默认为空**，插件不预置任何本地路径。在 Harness 的
+  **Plugins → godot-devkit-dsh → Configure** 里直接粘贴可执行文件路径即可（也可用
+  `godot_engine { action: "add", path: "<引擎可执行文件>" }`，它会先运行
+  `--version` 探测版本与 mono/.NET）。`engines` 是 volatile 字段，保存后立即生效，
+  不用重启插件；`save: false` 只预览，`godot_engine {}` 列出已配置引擎。
 - **按项目选引擎**：项目里提交 `godot-devkit.json` 固定 `engine.name` /
   `engine.path` / `engine.version` + `engine.mono` 和可选端口；没写时按
   `project.godot` 的 `config/features` 与 C# 标记从清单中选，唯一匹配才使用，
