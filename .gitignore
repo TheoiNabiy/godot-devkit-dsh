@@ -1,0 +1,13 @@
+# Node
+node_modules/
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# Local scratch
+.tmp-*
+*.log
+
+# Godot artifacts, when this package is developed inside a Godot project
+.godot/
+*.import

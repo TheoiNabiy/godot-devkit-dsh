@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Godot 开发工具",
+    "description": "运行、验证与观测 Godot 4 项目：有界批处理运行、脚本编译检查、以及运行中的 eval、截图与场景树通道。",
+    "detail": "docs/DETAIL.md"
+  }
+}

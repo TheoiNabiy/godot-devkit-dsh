@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Godot devkit">
+  <rect width="128" height="128" rx="26" fill="#1b2430"/>
+  <g stroke="#4b5c72" stroke-width="6" stroke-linecap="round" fill="none">
+    <path d="M40 64h20"/>
+    <path d="M60 64v-18h14"/>
+    <path d="M60 64v18h14"/>
+  </g>
+  <circle cx="34" cy="64" r="8" fill="#6aa9ff"/>
+  <circle cx="80" cy="46" r="6" fill="#3f6f9f"/>
+  <circle cx="80" cy="82" r="6" fill="#3f6f9f"/>
+  <path d="M92 50l22 14-22 14z" fill="#6aa9ff"/>
+</svg>

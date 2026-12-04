@@ -1,0 +1,81 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildPlayArgs, buildRunArgs, parseScriptErrors, resolveProject, toRes } from '../src/engine.js'
+
+test('parseScriptErrors reads Godot res:// diagnostics', () => {
+  const text = 'res://autoload/bridge.gd:2627 - Parse Error: Unexpected token "name"'
+  assert.deepEqual(parseScriptErrors(text), [
+    { file: 'autoload/bridge.gd', line: 2627, message: 'Unexpected token "name"' },
+  ])
+})
+
+test('parseScriptErrors reads debugger "at:" frames', () => {
+  const text = 'SCRIPT ERROR: Identifier not found: foo\n\tat: GDScript::reload (res://scripts/a.gd:12)'
+  const found = parseScriptErrors(text)
+  assert.equal(found.length, 1)
+  assert.equal(found[0].file, 'scripts/a.gd')
+  assert.equal(found[0].line, 12)
+  assert.match(found[0].message, /Identifier not found/)
+})
+
+test('parseScriptErrors reads dotnet style lines', () => {
+  const text = 'GameCore/Time/ClockRules.cs:42: error CS0103: name does not exist'
+  const found = parseScriptErrors(text)
+  assert.equal(found[0].file, 'GameCore/Time/ClockRules.cs')
+  assert.equal(found[0].line, 42)
+})
+
+test('parseScriptErrors deduplicates and ignores noise', () => {
+  const line = 'res://a.gd:3 - Parse Error: broken'
+  const found = parseScriptErrors(`${line}\n${line}\nGodot Engine v4.7.2\n`)
+  assert.equal(found.length, 1)
+  assert.deepEqual(parseScriptErrors(''), [])
+})
+
+test('toRes converts project-relative paths only', () => {
+  assert.equal(toRes('tools/check.gd'), 'res://tools/check.gd')
+  assert.equal(toRes('./tools/check.gd'), 'res://tools/check.gd')
+  assert.equal(toRes('res://already.gd'), 'res://already.gd')
+  assert.equal(toRes('C:\\game\\x.gd'), 'C:\\game\\x.gd')
+})
+
+test('buildRunArgs is headless, bounded and passes user args after --', () => {
+  const args = buildRunArgs({ project: 'C:/game', script: 'tools/check.gd', frames: 120, args: ['--fast'] })
+  assert.deepEqual(args, [
+    '--headless',
+    '--path',
+    'C:/game',
+    '--script',
+    'res://tools/check.gd',
+    '--quit-after',
+    '120',
+    '--',
+    '--fast',
+  ])
+})
+
+test('buildPlayArgs keeps the window', () => {
+  const args = buildPlayArgs({ project: 'C:/game', scene: 'scenes/main.tscn' })
+  assert.deepEqual(args, ['--path', 'C:/game', 'res://scenes/main.tscn'])
+})
+
+test('resolveProject walks up to project.godot', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-'))
+  writeFileSync(join(root, 'project.godot'), 'config_version=5\n')
+  mkdirSync(join(root, 'scripts', 'deep'), { recursive: true })
+  writeFileSync(join(root, 'scripts', 'deep', 'a.gd'), 'extends Node\n')
+
+  const fromDir = resolveProject(join(root, 'scripts', 'deep'), tmpdir())
+  assert.equal(fromDir.ok, true)
+  assert.equal(fromDir.project, root)
+
+  const fromFile = resolveProject(join(root, 'scripts', 'deep', 'a.gd'), tmpdir())
+  assert.equal(fromFile.ok, true)
+  assert.equal(fromFile.project, root)
+
+  const missing = resolveProject(join(tmpdir(), 'definitely-not-a-project'), tmpdir())
+  assert.equal(missing.ok, false)
+})

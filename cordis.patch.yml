@@ -1,0 +1,4 @@
+# godot-devkit-dsh bundle layer: register the tool plugin row.
+- insert:
+    - id: tool-godot-devkit
+      name: godot-devkit-dsh
