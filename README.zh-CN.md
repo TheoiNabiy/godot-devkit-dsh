@@ -41,7 +41,8 @@ dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 插件不内置任何可执行文件路径，需要添加这台机器上的引擎：
 
 1. 打开 **Plugins → godot-devkit-dsh → 行 `tool-godot-devkit` → Configure**。
-2. 粘贴 Godot 可执行文件路径，点 **Add**。
+2. 粘贴 Godot 可执行文件路径，点 **Add**。资源管理器“复制为路径”带的引号会
+   自动去掉。
 
 也可以让 agent 用 `godot_engine` 写同一份清单：
 
@@ -75,6 +76,10 @@ godot_engine { action: "list" }
 只有唯一匹配的已配置引擎会被使用。没有匹配或匹配到多个时直接报错并列出候选，
 不会静默换用其他版本。单次覆盖可用 `godot_run { engine: "4.7-mono" }`，或设置
 `GODOT_DEVKIT_ENGINE`。
+
+一个引擎也不配置时，会按顺序回退到已废弃的 `godotPath`、再回退到 PATH 上的
+`godot`；如果都不匹配项目，运行或检查会报错并列出候选，`godot_scan` 仍会报告
+项目的引擎期望。
 
 ## 使用
 

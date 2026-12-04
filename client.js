@@ -15,6 +15,23 @@ window.__ModuleLoader__.load({
     const ROW_NS = 'tool-godot-devkit'
     const ROW_CONFIG_KEY = 'godot-devkit-dsh#tool-godot-devkit'
 
+    /** Explorer's "Copy as path" adds quotes; strip matched quotes and spaces. */
+    const cleanPath = (value) => {
+      let text = String(value === null || value === undefined ? '' : value).trim()
+      const pairs = [['"', '"'], ["'", "'"], ['“', '”'], ['‘', '’']]
+      let changed = true
+      while (changed && text.length >= 2) {
+        changed = false
+        for (const [open, close] of pairs) {
+          if (text.startsWith(open) && text.endsWith(close)) {
+            text = text.slice(open.length, text.length - close.length).trim()
+            changed = true
+          }
+        }
+      }
+      return text
+    }
+
     const style = {
       root: { display: 'grid', gap: '10px', fontSize: '13px', lineHeight: 1.5 },
       list: { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '6px' },
@@ -81,14 +98,14 @@ window.__ModuleLoader__.load({
       }
 
       const add = async () => {
-        const target = path.trim()
+        const target = cleanPath(path)
         if (target === '') return
-        const listed = engines.some((item) => String((item && item.path) || '').toLowerCase() === target.toLowerCase())
+        const listed = engines.some((item) => cleanPath(item && item.path).toLowerCase() === target.toLowerCase())
         if (listed) {
           setError('该路径已在清单中 / Already listed')
           return
         }
-        const next = engines.map((item) => ({ name: String((item && item.name) || ''), path: String((item && item.path) || '') }))
+        const next = engines.map((item) => ({ name: String((item && item.name) || ''), path: cleanPath(item && item.path) }))
         next.push({ name: alias.trim(), path: target })
         if (await write(next)) {
           setPath('')
@@ -99,7 +116,7 @@ window.__ModuleLoader__.load({
       const remove = (index) => {
         const next = engines
           .filter((_, current) => current !== index)
-          .map((item) => ({ name: String((item && item.name) || ''), path: String((item && item.path) || '') }))
+          .map((item) => ({ name: String((item && item.name) || ''), path: cleanPath(item && item.path) }))
         void write(next)
       }
 
@@ -110,7 +127,7 @@ window.__ModuleLoader__.load({
           : h('ul', { key: 'list', style: style.list }, engines.map((item, index) =>
               h('li', { key: `${index}:${item && item.path}`, style: style.row }, [
                 h('span', { key: 'name', style: style.name }, (item && item.name) || '—'),
-                h('span', { key: 'path', style: style.path, title: (item && item.path) || '' }, (item && item.path) || ''),
+                h('span', { key: 'path', style: style.path, title: cleanPath(item && item.path) }, cleanPath(item && item.path)),
                 h('button', {
                   key: 'remove', type: 'button', style: style.button, disabled: busy,
                   onClick: () => remove(index),

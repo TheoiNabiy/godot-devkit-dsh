@@ -12,6 +12,7 @@ import { runBounded } from './engine.js'
 import {
   engineProblems,
   majorMinor,
+  normalizeEnginePath,
   parseEngineVersion,
   pickEngine,
   projectKey,
@@ -39,22 +40,23 @@ function fileStamp(path) {
  * @returns {Promise<{info?: object, error?: string}>}
  */
 export async function probeEngine(subprocess, path, { timeoutMs = 8000 } = {}) {
-  if (!path) return { error: 'no executable path' }
-  if (!existsSync(path)) return { error: `executable not found: ${path}` }
-  const stamp = fileStamp(path)
-  const cached = probes.get(path)
+  const target = normalizeEnginePath(path)
+  if (!target) return { error: 'no executable path' }
+  if (!existsSync(target)) return { error: `executable not found: ${target}` }
+  const stamp = fileStamp(target)
+  const cached = probes.get(target)
   if (cached && stamp && cached.stamp === stamp) return cached.result
   const outcome = await runBounded({
     subprocess,
-    argv: [path, '--version'],
-    cwd: dirname(path),
+    argv: [target, '--version'],
+    cwd: dirname(target),
     timeoutMs,
   })
   const info = parseEngineVersion(`${outcome.stdout || ''}\n${outcome.stderr || ''}`)
   const result = info
     ? { info }
-    : { error: `cannot read a version string from ${path}${outcome.spawn_error ? ` (${outcome.spawn_error})` : ''}` }
-  if (stamp) probes.set(path, { stamp, result })
+    : { error: `cannot read a version string from ${target}${outcome.spawn_error ? ` (${outcome.spawn_error})` : ''}` }
+  if (stamp) probes.set(target, { stamp, result })
   return result
 }
 
@@ -104,10 +106,12 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
   const candidates = []
   const seen = new Set()
   const add = async (path, name, candidateSource, declared = {}) => {
-    const key = projectKey(path)
+    const cleaned = normalizeEnginePath(path)
+    if (!cleaned) return
+    const key = projectKey(cleaned)
     if (seen.has(key)) return
     seen.add(key)
-    const probe = await probeEngine(subprocess, path)
+    const probe = await probeEngine(subprocess, cleaned)
     let info = probe.info
     let error = probe.error
     if (!info && typeof declared.version === 'string' && declared.version.trim()) {
@@ -117,7 +121,7 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
         error = undefined
       }
     }
-    candidates.push({ name: name || '', path, source: candidateSource, info, error })
+    candidates.push({ name: name || '', path: cleaned, source: candidateSource, info, error })
   }
   for (const entry of engines) await add(entry.path.trim(), entry.name || '', 'config', entry)
   if (typeof config.godotPath === 'string' && config.godotPath.trim()) {
@@ -134,7 +138,7 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
   if (candidates.length === 0) {
     return {
       error:
-        'No Godot executable found. Add entries to the engines option of this plugin, put godot on PATH, or pin one in godot-devkit.json.',
+        'No Godot executable found. Add one in Plugins → godot-devkit-dsh → Configure (or with godot_engine), put godot on PATH, or pin one in godot-devkit.json.',
       expectation: expected,
       warnings,
     }
@@ -154,7 +158,7 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
 
 async function explicitCandidate({ explicit, engines, subprocess, source }) {
   const entry = engines.find((candidate) => candidate.name === explicit)
-  const path = entry ? entry.path : explicit
+  const path = normalizeEnginePath(entry ? entry.path : explicit)
   if (!entry && !existsSync(path) && !/[\\/]/.test(explicit) && !/\.exe$/i.test(explicit)) {
     const names = engines.map((candidate) => candidate.name).filter(Boolean)
     return { error: `unknown engine "${explicit}"; configured: ${names.length > 0 ? names.join(', ') : 'none'}` }

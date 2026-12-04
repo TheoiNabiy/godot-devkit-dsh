@@ -25,6 +25,34 @@ export function projectKey(project) {
 }
 
 /**
+ * Clean a path a user pasted or stored. Explorer's "Copy as path" wraps the
+ * location in quotes, so matched ASCII or curly quotes and surrounding
+ * whitespace are removed before the path is probed or saved.
+ * @param {string} value
+ * @returns {string}
+ */
+export function normalizeEnginePath(value) {
+  let text = String(value === null || value === undefined ? '' : value).trim()
+  const pairs = [
+    ['"', '"'],
+    ["'", "'"],
+    ['“', '”'],
+    ['‘', '’'],
+  ]
+  let changed = true
+  while (changed && text.length >= 2) {
+    changed = false
+    for (const [open, close] of pairs) {
+      if (text.startsWith(open) && text.endsWith(close)) {
+        text = text.slice(open.length, text.length - close.length).trim()
+        changed = true
+      }
+    }
+  }
+  return text
+}
+
+/**
  * Read a Godot version string such as `4.7.2.stable.mono.official.ed1daf0bf`
  * or `4.8.rc2.official.5ba7e0ac4`.
  * @param {string} output

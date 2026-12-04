@@ -29,6 +29,7 @@ import {
   describeExpectation,
   engineLabel,
   findEngineEntry,
+  normalizeEnginePath,
   projectKey,
   readProjectConfig,
   readProjectExpectation,
@@ -100,9 +101,18 @@ export function apply(ctx, config) {
   function readEngines() {
     const raw = pluginConfig.engines
     const list = raw && typeof raw.get === 'function' ? raw.get() : raw
-    return (Array.isArray(list) ? list : [])
-      .filter((entry) => entry && typeof entry.path === 'string' && entry.path.trim())
-      .map((entry) => ({ name: String(entry.name || '').trim(), path: entry.path.trim() }))
+    const seen = new Set()
+    const engines = []
+    for (const entry of Array.isArray(list) ? list : []) {
+      if (!entry) continue
+      const path = normalizeEnginePath(entry.path)
+      if (!path) continue
+      const key = projectKey(path)
+      if (seen.has(key)) continue
+      seen.add(key)
+      engines.push({ name: String(entry.name || '').trim(), path })
+    }
+    return engines
   }
 
   /** Resolve the engine this project needs; the result always names its source. */
@@ -1101,7 +1111,7 @@ export function apply(ctx, config) {
           const lines = []
           if (value.message) lines.push(value.message)
           const rows = Array.isArray(value.engines) ? value.engines : []
-          if (rows.length === 0) lines.push('(no engines configured)')
+          if (rows.length === 0) lines.push('(no engines configured — add one with Configure or action: "add")')
           for (const row of rows) {
             lines.push(
               `  ${row.name || '(unnamed)'}  ${row.version || '?'}${row.mono ? ' mono' : ''}  ${row.path}` +
@@ -1129,9 +1139,9 @@ export function apply(ctx, config) {
         }
 
         if (action === 'add') {
-          const input = typeof args.path === 'string' ? args.path.trim() : ''
-          if (!input) return { ok: false, error: 'path is required for add' }
-          const absolute = isAbsolute(input) ? input : resolve(sessionDirectory(exec), input)
+          const cleaned = normalizeEnginePath(typeof args.path === 'string' ? args.path : '')
+          if (!cleaned) return { ok: false, error: 'path is required for add' }
+          const absolute = normalizeEnginePath(isAbsolute(cleaned) ? cleaned : resolve(sessionDirectory(exec), cleaned))
           const probe = await probeEngine(ctx.subprocess, absolute)
           if (!probe.info) return { ok: false, error: probe.error || `cannot read a version from ${absolute}` }
           const duplicate = engines.find((entry) => projectKey(entry.path) === projectKey(absolute))
@@ -1175,7 +1185,7 @@ export function apply(ctx, config) {
         }
 
         if (action === 'remove') {
-          const needle = String(args.name || args.path || '').trim()
+          const needle = typeof args.name === 'string' && args.name.trim() ? args.name.trim() : normalizeEnginePath(args.path)
           if (!needle) return { ok: false, error: 'name or path is required for remove' }
           const found = findEngineEntry(engines, needle)
           if (!found) {

@@ -42,7 +42,8 @@ dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 No executable path is bundled. Add what this machine has:
 
 1. Open **Plugins → godot-devkit-dsh → row `tool-godot-devkit` → Configure**.
-2. Paste the path to a Godot executable and press **Add**.
+2. Paste the path to a Godot executable and press **Add**. Quotes from
+   Explorer's **Copy as path** are stripped automatically.
 
 From an agent, `godot_engine` edits the same inventory:
 
@@ -79,6 +80,10 @@ The single configured engine that matches is used. No match, or more than one,
 is an error that lists the candidates; the plugin never silently uses another
 version. Override one call with `godot_run { engine: "4.7-mono" }`, or set
 `GODOT_DEVKIT_ENGINE`.
+
+With no engine configured, resolution falls back to the deprecated `godotPath`
+and then `godot` on PATH. If neither matches the project, a run or check fails
+with the candidates; `godot_scan` still reports the project's expectation.
 
 ## Use
 

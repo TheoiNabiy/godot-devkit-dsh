@@ -190,3 +190,19 @@ test('declared metadata is a fallback when the executable cannot report a versio
   assert.equal(resolved.engine.info.majorMinor, '4.7')
   assert.equal(resolved.engine.source, 'config')
 })
+
+test('quoted engine paths from Explorer resolve like plain paths', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-lookup-'))
+  const engine = join(root, '47.exe')
+  writeFileSync(engine, '')
+  const project = gameProject(mkdtempSync(join(tmpdir(), 'devkit-game-')), { features: ['4.7'] })
+  const subprocess = fakeSubprocess({ [engine]: '4.7.2.stable.official.a' })
+  const resolved = await resolveEngine({
+    subprocess,
+    config: { engines: [{ name: '47', path: `"${engine}"` }] },
+    project,
+  })
+  assert.equal(resolved.error, undefined)
+  assert.equal(resolved.engine.info.majorMinor, '4.7')
+  assert.equal(resolved.engine.path, engine)
+})

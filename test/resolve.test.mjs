@@ -10,6 +10,7 @@ import {
   engineProblems,
   findEngineEntry,
   majorMinor,
+  normalizeEnginePath,
   parseEngineVersion,
   pickEngine,
   projectKey,
@@ -170,6 +171,14 @@ test('preferredPort is deterministic and inside the range', () => {
   const first = preferredPort('c:/games/a', 9090, 32)
   assert.equal(first, preferredPort('c:/games/a', 9090, 32))
   assert.ok(first >= 9090 && first < 9122)
+})
+
+test('normalizeEnginePath strips Explorer quotes and whitespace', () => {
+  assert.equal(normalizeEnginePath('  "C:\\Godot\\Godot.exe"  '), 'C:\\Godot\\Godot.exe')
+  assert.equal(normalizeEnginePath("'C:/Godot/Godot.exe'"), 'C:/Godot/Godot.exe')
+  assert.equal(normalizeEnginePath('“C:/Godot/Godot.exe”'), 'C:/Godot/Godot.exe')
+  assert.equal(normalizeEnginePath('C:/Godot/Godot.exe'), 'C:/Godot/Godot.exe')
+  assert.equal(normalizeEnginePath(''), '')
 })
 
 test('engineLabel names the version and flavor', () => {
