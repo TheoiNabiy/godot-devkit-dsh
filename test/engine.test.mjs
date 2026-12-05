@@ -19,6 +19,9 @@ test('parseScriptErrors reads debugger "at:" frames', () => {
   assert.equal(found[0].file, 'scripts/a.gd')
   assert.equal(found[0].line, 12)
   assert.match(found[0].message, /Identifier not found/)
+
+  const spaced = parseScriptErrors('SCRIPT ERROR: Parse Error: Expected parameter name.\n   at: GDScript::reload (res://bad.gd:3)')
+  assert.deepEqual(spaced, [{ file: 'bad.gd', line: 3, message: 'Expected parameter name.' }])
 })
 
 test('parseScriptErrors reads dotnet style lines', () => {
@@ -26,6 +29,16 @@ test('parseScriptErrors reads dotnet style lines', () => {
   const found = parseScriptErrors(text)
   assert.equal(found[0].file, 'GameCore/Time/ClockRules.cs')
   assert.equal(found[0].line, 42)
+})
+
+test('parseScriptErrors keeps spaces in res:// and dotnet paths', () => {
+  const gd = parseScriptErrors('res://my game/player.gd:12 - Parse Error: Unexpected token')
+  assert.deepEqual(gd, [{ file: 'my game/player.gd', line: 12, message: 'Unexpected token' }])
+
+  const dotnet = parseScriptErrors('C:/My Game/Player.cs:42: error CS0103: name does not exist')
+  assert.equal(dotnet[0].file, 'C:/My Game/Player.cs')
+  assert.equal(dotnet[0].line, 42)
+  assert.match(dotnet[0].message, /CS0103/)
 })
 
 test('parseScriptErrors deduplicates and ignores noise', () => {
@@ -88,6 +101,7 @@ test('classifyRun names the failure the caller would otherwise guess', () => {
   assert.equal(classifyRun({ exit_code: 1, stderr: 'SCRIPT ERROR: Parse Error: x' }).kind, 'script-error')
   assert.equal(classifyRun({ exit_code: 3 }).kind, 'exit-nonzero')
   assert.equal(classifyRun({ exit_code: null, signal: 'SIGTERM' }).kind, 'signal')
+  assert.equal(classifyRun({ exit_code: null, cancelled: true }).kind, 'cancelled')
 })
 
 test('classCacheState wants a refresh when a script is newer than the cache', () => {
@@ -110,6 +124,20 @@ test('classCacheState wants a refresh when a script is newer than the cache', ()
 
   rmSync(cache)
   assert.equal(classCacheState(root).reason, 'missing')
+})
+
+test('classCacheState treats a truncated scan as unknown, not fresh', () => {
+  const root = mkdtempSync(join(tmpdir(), 'devkit-cache-'))
+  writeFileSync(join(root, 'project.godot'), 'config_version=5\n')
+  mkdirSync(join(root, '.godot'), { recursive: true })
+  const cache = join(root, '.godot', 'global_script_class_cache.cfg')
+  writeFileSync(cache, 'list=[]\n')
+  writeFileSync(join(root, 'a.gd'), 'extends Node\n')
+  writeFileSync(join(root, 'b.gd'), 'extends Node\n')
+  writeFileSync(join(root, 'c.gd'), 'extends Node\n')
+  const state = classCacheState(root, { limit: 1 })
+  assert.equal(state.needed, true)
+  assert.match(state.reason, /scan truncated/)
 })
 
 test('scanScripts counts scripts and ignores engine caches', () => {

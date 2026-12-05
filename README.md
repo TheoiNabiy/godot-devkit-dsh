@@ -11,13 +11,15 @@ different Godot versions — mono/.NET or standard — can run side by side.
 | Tool | Purpose |
 | --- | --- |
 | `godot_run` | Run a project headlessly to completion, or start and stop a live instance |
-| `godot_check` | Parse-check a GDScript file, build the C# project, run the import pass, or run a script suite |
+| `godot_check` | Parse-check a GDScript file, build the C# project, run the import pass, or run a script suite; a stale class cache is refreshed first |
 | `godot_logs` | Follow the background instance's console incrementally |
 | `godot_eval` | Evaluate GDScript inside the running game |
 | `godot_shot` | Capture the game viewport to a PNG |
 | `godot_tree` | Read the running scene tree |
-| `godot_scan` | Inventory a project without booting the engine |
-| `godot_engine` | List, add or remove engine executables |
+
+Every tool needs the engine process. Reading project files and editing the
+engine inventory are not tools: the agent already has file tools, and setup
+belongs to the Configure page.
 
 ## Requirements
 
@@ -33,7 +35,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 Restart DSH. A tag or a local checkout installs the same way:
 
 ```sh
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.5.0
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.6.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -45,17 +47,14 @@ No executable path is bundled. Add what this machine has:
 2. Paste the path to a Godot executable and press **Add**. Quotes from
    Explorer's **Copy as path** are stripped automatically.
 
-From an agent, `godot_engine` edits the same inventory:
-
-```js
-godot_engine { action: "add", path: "<path to your Godot executable>" }
-godot_engine { action: "list" }
-```
-
 `engines` is a volatile field: a saved entry applies without restarting the
-plugin. Adding a path probes `<engine> --version` and stores `{ name, path }`;
-the alias defaults to `<version>-<mono|standard>`. `save: false` previews a
-change without writing it.
+plugin. The plugin probes each executable with `--version` on first use, so the
+alias only has to be something you recognize. If the inventory is empty,
+`godot` on PATH is used instead, so a single default install needs no setup.
+
+The inventory is configuration, not a tool: the agent never edits it. A
+missing or unusable engine is reported with the Configure path, and an agent
+that found an executable can pass it directly as `engine` for one call.
 
 ## Pick an engine per project
 
@@ -78,13 +77,13 @@ or by alias, or by executable path:
 
 The single configured engine that matches is used. No match, or more than one,
 is an error that lists the candidates; the plugin never silently uses another
-version. Override one call with `godot_run { engine: "4.7-mono" }`, or set
-`GODOT_DEVKIT_ENGINE`.
+version. Override one call with `godot_run { engine: "4.7-mono" }` (or an
+absolute executable path), or set `GODOT_DEVKIT_ENGINE`.
 
 When the inventory has entries it is the only source. With an empty inventory,
 `godot` on PATH is tried; if that does not match the project either, a run or
-check reports the candidates, while `godot_scan` still reports the expectation.
-The profile never stores an engine selection.
+check reports the candidates and the expectation it read from the project. The
+profile never stores an engine selection.
 
 ## Use
 
@@ -111,7 +110,6 @@ Check or prepare a project:
 ```js
 godot_check { path: "scripts/player.gd" }       // parse check one file
 godot_check {}                                  // C# build, or the import pass
-godot_scan {}                                   // project inventory and engine expectation
 ```
 
 Each live project gets its own instance and bridge port. Observation tools take
@@ -122,7 +120,9 @@ or drive the wrong game.
 
 - A run refreshes the global class cache first when it is missing or older than
   the newest script (`refresh: "auto"`), which keeps `class_name` identifiers
-  resolvable.
+  resolvable. `godot_check` does the same for a parse check or script suite.
+- `godot_run { background: true }` waits 25 seconds for the bridge by default;
+  `wait_ms` raises or lowers that deadline (1–300 seconds).
 - Tool results are bounded. The full streams remain readable through
   `godot_logs` and the instance console.
 - The live channel is one autoload plus `addons/godot_devkit/bridge.gd`. A file

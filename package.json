@@ -1,6 +1,6 @@
 {
   "name": "godot-devkit-dsh",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "Run, verify and inspect a Godot 4 project from an agent: per-project engine selection, bounded runs, parse/build checks, and a live eval/screenshot/scene-tree channel.",
   "repository": {
@@ -42,7 +42,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   },
   "dsh": {
     "bundle": {

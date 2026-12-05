@@ -7,7 +7,7 @@
  * mtime/size changes, so resolving on every tool call stays cheap.
  */
 import { existsSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import { runBounded } from './engine.js'
 import {
   engineProblems,
@@ -88,7 +88,12 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
   )
 
   const fromArgument = String(argEngine || '').trim()
-  const fromProject = String(pinned.path || pinned.name || '').trim()
+  const pinnedPath = normalizeEnginePath(pinned.path)
+  const fromProject = pinnedPath
+    ? isAbsolute(pinnedPath)
+      ? pinnedPath
+      : resolve(project, pinnedPath)
+    : String(pinned.name || '').trim()
   const fromEnvironment = String((env && env.GODOT_DEVKIT_ENGINE) || '').trim()
   const explicit = fromArgument || fromProject || fromEnvironment
   const source = fromArgument ? 'argument' : fromProject ? 'project' : 'environment'
@@ -140,7 +145,7 @@ export async function resolveEngine({ subprocess, config = {}, project, argEngin
   if (candidates.length === 0) {
     return {
       error:
-        'No Godot executable found. Add one in Plugins → godot-devkit-dsh → Configure (or with godot_engine), put godot on PATH, or pin one in godot-devkit.json.',
+        'No Godot executable found. Add one in Plugins → godot-devkit-dsh → Configure, put godot on PATH, or pin one in godot-devkit.json.',
       expectation: expected,
       warnings,
     }

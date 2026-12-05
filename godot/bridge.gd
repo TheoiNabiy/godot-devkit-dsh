@@ -104,7 +104,7 @@ func _dispatch(command: String, params: Dictionary) -> Dictionary:
 		"tree":
 			return _cmd_tree(params)
 		"shot":
-			return _cmd_shot(params)
+			return await _cmd_shot(params)
 		_:
 			return {"ok": false, "error": "unknown command: %s" % command}
 
@@ -189,6 +189,9 @@ func _cmd_shot(params: Dictionary) -> Dictionary:
 	# The dummy renderer has no viewport texture; asking it would only print an engine error.
 	if DisplayServer.get_name() == "headless":
 		return {"ok": false, "error": "no viewport in a headless run; start the game with a window to capture frames"}
+	# Read the viewport after the frame has actually been drawn; reading during
+	# _process can return the previous (or a blank) frame.
+	await RenderingServer.frame_post_draw
 	var texture := get_viewport().get_texture()
 	if texture == null:
 		return {"ok": false, "error": "no viewport texture (headless or before the first frame)"}

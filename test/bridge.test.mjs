@@ -62,9 +62,19 @@ test('registerAutoload creates the section when the file has none', () => {
   assert.match(readFileSync(join(root, 'project.godot'), 'utf8'), /\[autoload\]\n\nGodotDevkitBridge=/)
 })
 
-test('samePath ignores separators, case and trailing slashes', () => {
-  assert.equal(samePath('C:\\Game\\Project\\', 'c:/game/project'), true)
-  assert.equal(samePath('C:\\Game\\A', 'C:\\Game\\B'), false)
+test('samePath normalizes separators and follows host case rules', () => {
+  if (process.platform === 'win32') {
+    assert.equal(samePath('C:\\Game\\Project\\', 'c:/game/project'), true)
+    assert.equal(samePath('C:\\Game\\A', 'C:\\Game\\B'), false)
+    return
+  }
+  assert.equal(samePath('/tmp/Game/', '/tmp/Game'), true)
+  assert.equal(samePath('/tmp/Game', '/tmp/other'), false)
+  if (process.platform === 'darwin') {
+    assert.equal(samePath('/tmp/Game', '/tmp/game'), true)
+  } else {
+    assert.equal(samePath('/tmp/Game', '/tmp/game'), false)
+  }
 })
 
 test('evalResult returns the unwrapped payload exactly once', () => {

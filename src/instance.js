@@ -19,10 +19,17 @@ const byPort = new Map()
 /** @type {Map<string, {stdout: number, stderr: number}>} */
 const cursors = new Map()
 
+/** A usable TCP port, or the fallback when the value is out of range. */
+export function normalizePort(value, fallback = 9090) {
+  const port = Number(value)
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : fallback
+}
+
 /** Deterministic first port for a project, stable across restarts. */
 export function preferredPort(key, base = 9090, spread = 32) {
-  const start = Number(base) || 9090
-  const span = Math.max(1, Math.min(256, Number(spread) || 32))
+  const start = normalizePort(base)
+  const maxSpan = 65536 - start
+  const span = Math.max(1, Math.min(256, Number(spread) || 32, maxSpan))
   let hash = 2166136261
   for (let index = 0; index < String(key).length; index++) {
     hash ^= String(key).charCodeAt(index)
@@ -44,8 +51,9 @@ export function preferredPort(key, base = 9090, spread = 32) {
  * @returns {Promise<{ok: boolean, port?: number, external?: boolean, error?: string}>}
  */
 export async function planPort({ project, key, pinned, base = 9090, spread = 32, exclude = new Set() }) {
-  const start = Number(base) || 9090
-  const span = Math.max(1, Math.min(256, Number(spread) || 32))
+  const start = normalizePort(base)
+  const maxSpan = 65536 - start
+  const span = Math.max(1, Math.min(256, Number(spread) || 32, maxSpan))
   const ports = []
   const push = (port) => {
     if (!ports.includes(port)) ports.push(port)
@@ -237,7 +245,13 @@ export function instanceIndex() {
 
 /** Compare two absolute paths the way the host platform does. */
 export function samePath(a, b) {
-  const normal = (value) => String(value).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const fold = process.platform === 'win32' || process.platform === 'darwin'
+  const normal = (value) => {
+    let out = String(value)
+    if (process.platform === 'win32') out = out.replace(/\\/g, '/')
+    out = out.replace(/\/+$/, '')
+    return fold ? out.toLowerCase() : out
+  }
   return normal(a) === normal(b)
 }
 

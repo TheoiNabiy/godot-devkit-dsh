@@ -92,12 +92,21 @@ export function toRes(path) {
 export async function runBounded({ subprocess, argv, cwd, timeoutMs, signal }) {
   const started = Date.now()
   const controller = new AbortController()
+  let timedOut = false
+  let cancelled = false
   const abort = () => controller.abort()
-  if (signal) {
-    if (signal.aborted) abort()
-    else signal.addEventListener('abort', abort, { once: true })
+  const cancel = () => {
+    cancelled = true
+    abort()
   }
-  const timer = setTimeout(abort, Math.max(1, timeoutMs))
+  if (signal) {
+    if (signal.aborted) cancel()
+    else signal.addEventListener('abort', cancel, { once: true })
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    abort()
+  }, Math.max(1, timeoutMs))
   let handle
   let outcome
   let spawnError
@@ -115,7 +124,7 @@ export async function runBounded({ subprocess, argv, cwd, timeoutMs, signal }) {
     })
   } catch (error) {
     clearTimeout(timer)
-    if (signal) signal.removeEventListener('abort', abort)
+    if (signal) signal.removeEventListener('abort', cancel)
     return failure(String((error && error.message) || error), Date.now() - started)
   }
   try {
@@ -123,24 +132,26 @@ export async function runBounded({ subprocess, argv, cwd, timeoutMs, signal }) {
   } catch (error) {
     spawnError = String((error && error.message) || error)
   }
-  const timedOut = controller.signal.aborted
+  const timedOutFlag = timedOut
+  const cancelledFlag = cancelled
   try {
-    if (timedOut) handle.terminate()
+    if (timedOutFlag || cancelledFlag) handle.terminate()
     await handle.waitForExit()
   } catch {
     // A provider that cannot prove quiescence still leaves collected output readable.
   }
   clearTimeout(timer)
-  if (signal) signal.removeEventListener('abort', abort)
+  if (signal) signal.removeEventListener('abort', cancel)
 
   const stdout = readTail(handle, 'stdout')
   const stderr = readTail(handle, 'stderr')
   const exitCode = outcome && typeof outcome.exitCode === 'number' ? outcome.exitCode : null
   return {
-    ok: !timedOut && !spawnError && exitCode === 0,
+    ok: !timedOutFlag && !cancelledFlag && !spawnError && exitCode === 0,
     exit_code: exitCode,
     signal: outcome ? outcome.signal : null,
-    timed_out: timedOut,
+    timed_out: timedOutFlag,
+    cancelled: cancelledFlag,
     duration_ms: Date.now() - started,
     stdout: stdout.text,
     stderr: stderr.text,
@@ -156,6 +167,7 @@ function failure(message, durationMs) {
     exit_code: null,
     signal: null,
     timed_out: false,
+    cancelled: false,
     duration_ms: durationMs,
     stdout: '',
     stderr: '',
@@ -177,12 +189,12 @@ function readTail(handle, stream) {
 }
 
 const ERROR_PATTERNS = [
-  // res://x.gd:12 - Parse Error: message
-  /(?<file>[^\s()"']+\.(?:gd|cs)):(?<line>\d+)\s+-\s+(?<message>.+)/gm,
+  // res://a path/x.gd:12 - Parse Error: message
+  /^[ \t]*(?<file>[^()"'\n]+?\.(?:gd|cs)):(?<line>\d+)\s+-\s+(?<message>.+)/gm,
   // at: GDScript::reload (res://x.gd:12) preceded by a WARNING/SCRIPT ERROR line
-  /(?:SCRIPT ERROR|WARNING|ERROR):\s*(?<head>[^\n]+)\n\t*at:\s*[^(]*\((?<file>[^()]*?\.(?:gd|cs)):(?<line>\d+)\)/gm,
+  /(?:SCRIPT ERROR|WARNING|ERROR):\s*(?<head>[^\n]+)\n[ \t]*at:\s*[^(]*\((?<file>[^()]*?\.(?:gd|cs)):(?<line>\d+)\)/gm,
   // file.gd:12: message (dotnet / generic)
-  /(?<file>[^\s()"']+\.(?:gd|cs)):(?<line>\d+):\s*(?:error|warning)?\s*(?<message>.+)/gim,
+  /^[ \t]*(?<file>[^()"'\n]+?\.(?:gd|cs)):(?<line>\d+):\s*(?:error|warning)?\s*(?<message>.+)/gim,
 ]
 
 /**
@@ -217,7 +229,10 @@ export function parseScriptErrors(text) {
 function pickFile(groups) {
   const raw = groups.file
   if (!raw) return ''
-  const stripped = raw.trim().replace(/^res:\/\//, '')
+  const stripped = raw
+    .trim()
+    .replace(/^(?:SCRIPT ERROR|WARNING|ERROR|Parse Error):\s*/i, '')
+    .replace(/^res:\/\//, '')
   return stripped || ''
 }
 
@@ -259,7 +274,8 @@ const CRASH_CODES = new Set([
  * @param {{ exit_code: number|null, signal?: string|null, timed_out?: boolean, stderr?: string }} outcome
  * @returns {{ kind: string, hint: string }}
  */
-export function classifyRun({ exit_code, signal, timed_out, stderr }) {
+export function classifyRun({ exit_code, signal, timed_out, cancelled, stderr }) {
+  if (cancelled) return { kind: 'cancelled', hint: 'the call was cancelled before the run finished' }
   if (timed_out) return { kind: 'timeout', hint: 'raise timeout_ms, or make the run quit with --quit-after or get_tree().quit()' }
   if (signal) return { kind: 'signal', hint: `the process died from ${signal}; read the stderr tail` }
   if (exit_code === 0) return { kind: 'ok', hint: '' }
@@ -324,7 +340,7 @@ export function scanScripts(project, limit = 8000) {
  * @param {string} project - absolute project directory.
  * @returns {{ needed: boolean, reason: string, cache: string, newestFile?: string }}
  */
-export function classCacheState(project) {
+export function classCacheState(project, { limit = 8000 } = {}) {
   const cache = join(project, '.godot', 'global_script_class_cache.cfg')
   let cacheMs = 0
   try {
@@ -332,8 +348,8 @@ export function classCacheState(project) {
   } catch {
     return { needed: true, reason: 'missing', cache }
   }
-  const scripts = scanScripts(project)
-  if (scripts.truncated) return { needed: false, reason: 'fresh (scan truncated)', cache }
+  const scripts = scanScripts(project, limit)
+  if (scripts.truncated) return { needed: true, reason: 'scan truncated; cache freshness unknown', cache }
   if (scripts.newestMs > cacheMs + 1000) {
     return { needed: true, reason: `newer script: ${scripts.newestFile}`, cache, newestFile: scripts.newestFile }
   }

@@ -6,9 +6,7 @@ import { dirname, join } from 'node:path'
 import {
   PROJECT_CONFIG_FILE,
   describeExpectation,
-  engineLabel,
   engineProblems,
-  findEngineEntry,
   majorMinor,
   normalizeEnginePath,
   parseEngineVersion,
@@ -16,9 +14,8 @@ import {
   projectKey,
   readProjectConfig,
   readProjectExpectation,
-  uniqueEngineName,
 } from '../src/resolve.js'
-import { preferredPort } from '../src/instance.js'
+import { normalizePort, preferredPort } from '../src/instance.js'
 
 function project(files) {
   const root = mkdtempSync(join(tmpdir(), 'devkit-resolve-'))
@@ -171,35 +168,22 @@ test('preferredPort is deterministic and inside the range', () => {
   assert.ok(first >= 9090 && first < 9122)
 })
 
+test('port values are validated and clamped to the TCP range', () => {
+  assert.equal(normalizePort(9131), 9131)
+  assert.equal(normalizePort('9131'), 9131)
+  assert.equal(normalizePort(0), 9090)
+  assert.equal(normalizePort(-1), 9090)
+  assert.equal(normalizePort(70000), 9090)
+  assert.equal(normalizePort('nope'), 9090)
+
+  const nearTop = preferredPort('top', 65530, 32)
+  assert.ok(nearTop >= 65530 && nearTop <= 65535)
+})
+
 test('normalizeEnginePath strips Explorer quotes and whitespace', () => {
   assert.equal(normalizeEnginePath('  "C:\\Godot\\Godot.exe"  '), 'C:\\Godot\\Godot.exe')
   assert.equal(normalizeEnginePath("'C:/Godot/Godot.exe'"), 'C:/Godot/Godot.exe')
   assert.equal(normalizeEnginePath('“C:/Godot/Godot.exe”'), 'C:/Godot/Godot.exe')
   assert.equal(normalizeEnginePath('C:/Godot/Godot.exe'), 'C:/Godot/Godot.exe')
   assert.equal(normalizeEnginePath(''), '')
-})
-
-test('engineLabel names the version and flavor', () => {
-  assert.equal(engineLabel({ version: '4.7.2', mono: true }), '4.7.2-mono')
-  assert.equal(engineLabel({ version: '4.8', mono: false }), '4.8-standard')
-  assert.equal(engineLabel({}), 'engine-standard')
-})
-
-test('uniqueEngineName sanitizes and de-duplicates aliases', () => {
-  assert.equal(uniqueEngineName('4.7.2 mono', []), '4.7.2-mono')
-  assert.equal(uniqueEngineName('4.7.2-mono', [{ name: '4.7.2-mono' }]), '4.7.2-mono-2')
-  assert.equal(
-    uniqueEngineName('4.7.2-mono', [{ name: '4.7.2-mono' }, { name: '4.7.2-mono-2' }]),
-    '4.7.2-mono-3',
-  )
-})
-
-test('findEngineEntry matches an alias or a path', () => {
-  const engines = [
-    { name: '47-mono', path: 'C:\\Godot\\47.exe' },
-    { name: '48', path: 'D:\\Godot\\48.exe' },
-  ]
-  assert.equal(findEngineEntry(engines, '47-mono').name, '47-mono')
-  assert.equal(findEngineEntry(engines, 'D:/Godot/48.exe').name, '48')
-  assert.equal(findEngineEntry(engines, 'missing'), null)
 })

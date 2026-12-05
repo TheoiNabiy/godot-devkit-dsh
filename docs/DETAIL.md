@@ -4,7 +4,7 @@ Run, verify and inspect Godot 4 projects from an agent. The engine is chosen per
 project, so several versions or mono/non-mono builds can run side by side.
 
 **Tools**: `godot_run` · `godot_check` · `godot_logs` · `godot_eval` ·
-`godot_shot` · `godot_tree` · `godot_scan` · `godot_engine`
+`godot_shot` · `godot_tree`
 
 ## Setup
 
@@ -19,6 +19,9 @@ project, so several versions or mono/non-mono builds can run side by side.
 
 ## Notes
 
+- Every tool needs the engine process. Reading project files and editing the
+  engine inventory stay with the agent's file tools and the Configure page.
+- A parse check refreshes a stale class cache first, like a run does.
 - Exactly one configured engine must match; otherwise the candidates are listed.
   `godot_run { engine: "..." }` overrides one call.
 - Each live project has its own instance and port; pass `project_path` to the

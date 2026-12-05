@@ -219,3 +219,18 @@ test('quoted engine paths from Explorer resolve like plain paths', async () => {
   assert.equal(resolved.engine.info.majorMinor, '4.7')
   assert.equal(resolved.engine.path, engine)
 })
+
+test('a relative engine.path in godot-devkit.json resolves against the project', async () => {
+  const project = gameProject(mkdtempSync(join(tmpdir(), 'devkit-game-')), {
+    features: ['4.7'],
+    file: '{"engine":{"path":"tools/47.exe"}}',
+  })
+  mkdirSync(join(project, 'tools'), { recursive: true })
+  const engine = join(project, 'tools', '47.exe')
+  writeFileSync(engine, '')
+  const subprocess = fakeSubprocess({ [engine]: '4.7.2.stable.official.a' })
+  const resolved = await resolveEngine({ subprocess, config: {}, project })
+  assert.equal(resolved.error, undefined)
+  assert.equal(resolved.engine.path, engine)
+  assert.equal(resolved.engine.source, 'project')
+})

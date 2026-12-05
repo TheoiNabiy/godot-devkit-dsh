@@ -10,13 +10,14 @@
 | 工具 | 用途 |
 | --- | --- |
 | `godot_run` | 无界面运行项目至结束，或启动、停止一个运行中的实例 |
-| `godot_check` | 解析检查 GDScript、构建 C# 项目、执行导入，或运行检查脚本 |
+| `godot_check` | 解析检查 GDScript、构建 C# 项目、执行导入，或运行检查脚本；会先刷新过期的 class 缓存 |
 | `godot_logs` | 增量读取后台实例的控制台输出 |
 | `godot_eval` | 在运行中的游戏里执行 GDScript |
 | `godot_shot` | 截取游戏画面为 PNG |
 | `godot_tree` | 读取运行中的场景树 |
-| `godot_scan` | 不启动引擎，盘点项目结构与引擎期望 |
-| `godot_engine` | 列出、添加或移除引擎可执行文件 |
+
+所有工具都需要引擎进程。读取项目文件和编辑引擎清单不是工具：agent 已有文件
+工具，配置属于 Configure 页面。
 
 ## 环境要求
 
@@ -32,7 +33,7 @@ dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh
 然后重启 DSH。安装指定 tag 或本地目录同理：
 
 ```sh
-dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.5.0
+dsh plugin --profile desktop add github:TheoiNabiy/godot-devkit-dsh#v0.6.0
 dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 ```
 
@@ -44,16 +45,13 @@ dsh plugin --profile desktop add ./path/to/godot-devkit-dsh
 2. 粘贴 Godot 可执行文件路径，点 **Add**。资源管理器“复制为路径”带的引号会
    自动去掉。
 
-也可以让 agent 用 `godot_engine` 写同一份清单：
+`engines` 是 volatile 字段：保存后立即生效，不需要重启插件。插件首次使用某个
+可执行文件时会运行 `--version` 探测版本，所以别名取一个自己认得的名字即可。
+清单为空时会回退到 PATH 上的 `godot`，只有一个默认安装时无需任何配置。
 
-```js
-godot_engine { action: "add", path: "<你的 Godot 可执行文件路径>" }
-godot_engine { action: "list" }
-```
-
-`engines` 是 volatile 字段：保存后立即生效，不需要重启插件。添加时会运行
-`<引擎> --version` 探测版本，并以 `{ name, path }` 保存；别名默认取
-`<版本>-<mono|standard>`。`save: false` 只预览，不写入。
+引擎清单是配置而不是工具：agent 不会编辑它。找不到或无法使用引擎时，错误信息
+会给出 Configure 路径；agent 若自己找到了可执行文件，也可以在某次调用中直接
+传 `engine`。
 
 ## 按项目选择引擎
 
@@ -74,12 +72,12 @@ godot_engine { action: "list" }
 ```
 
 只有唯一匹配的已配置引擎会被使用。没有匹配或匹配到多个时直接报错并列出候选，
-不会静默换用其他版本。单次覆盖可用 `godot_run { engine: "4.7-mono" }`，或设置
-`GODOT_DEVKIT_ENGINE`。
+不会静默换用其他版本。单次覆盖可用 `godot_run { engine: "4.7-mono" }`（或绝对
+路径），或设置 `GODOT_DEVKIT_ENGINE`。
 
 `engines` 有内容时它就是唯一来源；清单为空时回退到 PATH 上的 `godot`。仍不
-匹配项目时，运行或检查会报错并列出候选，`godot_scan` 仍会报告项目的引擎期望。
-profile 不再保存任何引擎选择。
+匹配项目时，运行或检查会报错，并在错误里给出从项目读到的引擎期望。profile
+不再保存任何引擎选择。
 
 ## 使用
 
@@ -106,7 +104,6 @@ godot_run { stop: true }
 ```js
 godot_check { path: "scripts/player.gd" }       // 解析检查单个文件
 godot_check {}                                  // C# 构建，或导入
-godot_scan {}                                   // 项目盘点与引擎期望
 ```
 
 每个运行中的项目有独立实例和桥接端口。观测类工具支持 `project_path`；同时运行
@@ -115,7 +112,8 @@ godot_scan {}                                   // 项目盘点与引擎期望
 ## 行为说明
 
 - 运行前会在 class 缓存缺失或比最新脚本旧时刷新它（`refresh: "auto"`），保证
-  `class_name` 能解析。
+  `class_name` 能解析；`godot_check` 的解析检查和脚本套件也做同样的预刷新。
+- `godot_run { background: true }` 默认等待桥接 25 秒；`wait_ms` 可调（1–300 秒）。
 - 工具输出有上限；完整输出仍可通过 `godot_logs` 和实例控制台查看。
 - 实时通道由一个 autoload 和 `addons/godot_devkit/bridge.gd` 组成。该路径下若
   存在并非本插件写入的文件，只报告、不覆盖。导出的发布版本中桥接不会启用。
